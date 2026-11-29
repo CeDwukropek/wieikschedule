@@ -1,29 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { formatDate, getWeekStart, parseDaySelection, WEEKDAYS, WEEKEND } from "../../../utils/date";
-
-function savedWeekOffset(settings) {
-  if (Number.isFinite(Number(settings?.weekOffset))) return Number(settings.weekOffset);
-  return settings?.activeWeekKey === "prev" ? -1 : settings?.activeWeekKey === "next" ? 1 : 0;
-}
+import { formatDate, getWeekStart, parseDaySelection, toIsoDate, WEEKDAYS, WEEKEND } from "../../../utils/date";
 
 const NO_WEEKEND = () => false;
 // showWeekend(weekStart) tells whether a week's Saturday and Sunday are offered in the day view.
-export function useScheduleNavigation({ minDate, maxDate, savedSettings, showWeekend = NO_WEEKEND }) {
-  const [today] = useState(() => new Date());
+// busyDay(isoDate) tells whether a weekend day has classes or entries; on a free weekend the app opens on next week.
+export function useScheduleNavigation({ minDate, maxDate, showWeekend = NO_WEEKEND, busyDay = NO_WEEKEND, today: givenToday }) {
+  const [today] = useState(() => givenToday || new Date());
   const thisWeekStart = useMemo(() => getWeekStart(today), [today]);
   const todayIndex = (today.getDay() + 6) % 7;
-  const defaultDay = todayIndex <= 4 || showWeekend(thisWeekStart) ? todayIndex : 4;
-  const [weekOffset, setWeekOffset] = useState(() => savedWeekOffset(savedSettings));
-  const [selection, setSelection] = useState(`0:${defaultDay}`);
+  // On Saturday or Sunday with nothing left on the weekend, the coming week is the one that matters.
+  const freeWeekend = todayIndex >= 5 && Array.from({ length: 7 - todayIndex }, (_, i) => {
+    const date = new Date(today);
+    date.setDate(date.getDate() + i);
+    return toIsoDate(date);
+  }).every(date => !busyDay(date));
+  const defaultWeek = freeWeekend ? 1 : 0;
+  const defaultDay = freeWeekend ? 0 : todayIndex <= 4 || showWeekend(thisWeekStart) ? todayIndex : 4;
+  const defaultSelection = `${defaultWeek}:${defaultDay}`;
+  const [weekOffset, setWeekOffset] = useState(defaultWeek);
+  const [selection, setSelectionState] = useState(defaultSelection);
   const hasNavigated = useRef(false);
+  const hasPickedDay = useRef(false);
   const changeWeek = useCallback(value => {
     hasNavigated.current = true;
     setWeekOffset(value);
   }, []);
+  const setSelection = useCallback(value => {
+    hasPickedDay.current = true;
+    setSelectionState(value);
+  }, []);
 
+  // Classes and entries arrive after the first render; follow them until the user navigates.
   useEffect(() => {
-    if (savedSettings && !hasNavigated.current) setWeekOffset(savedWeekOffset(savedSettings));
-  }, [savedSettings]);
+    if (!hasNavigated.current) setWeekOffset(defaultWeek);
+  }, [defaultWeek]);
+  useEffect(() => {
+    if (!hasPickedDay.current) setSelectionState(defaultSelection);
+  }, [defaultSelection]);
 
   const getWeekStartByOffset = useCallback(offset => {
     const start = new Date(thisWeekStart);
@@ -66,9 +79,8 @@ export function useScheduleNavigation({ minDate, maxDate, savedSettings, showWee
 
   useEffect(() => {
     if (!dayOptions.length || dayOptions.some(option => option.value === selection)) return;
-    const todayValue = `0:${defaultDay}`;
-    setSelection(dayOptions.some(option => option.value === todayValue) ? todayValue : dayOptions[0].value);
-  }, [dayOptions, defaultDay, selection]);
+    setSelectionState(dayOptions.some(option => option.value === defaultSelection) ? defaultSelection : dayOptions[0].value);
+  }, [dayOptions, defaultSelection, selection]);
 
   const selected = parseDaySelection(selection, defaultDay);
   const viewedWeekStart = useMemo(() => getWeekStartByOffset(weekOffset), [getWeekStartByOffset, weekOffset]);
@@ -82,22 +94,22 @@ export function useScheduleNavigation({ minDate, maxDate, savedSettings, showWee
     selectedDayWeekStart,
     weekNavigation: {
       viewedWeekRange: getRangeByOffset(weekOffset),
-      isCurrentWeek: weekOffset === 0,
+      isCurrentWeek: weekOffset === defaultWeek,
       canGoPrevWeek: weekOffset > minOffset,
       canGoNextWeek: weekOffset < maxOffset,
       onPrevWeek: () => changeWeek(offset => Math.max(offset - 1, minOffset)),
       onNextWeek: () => changeWeek(offset => Math.min(offset + 1, maxOffset)),
-      onResetWeek: () => changeWeek(0),
+      onResetWeek: () => changeWeek(defaultWeek),
     },
     weekSelection: { options: weekOptions, selection: weekOffset, onChange: changeWeek },
     dayNavigation: {
       currentDayLabel: selectedOption ? `${selectedOption.label} ${selectedOption.date}` : "",
-      isCurrentDay: selected.weekOffset === 0 && selected.dayIndex === defaultDay,
+      isCurrentDay: selection === defaultSelection,
       canGoPrevDay: dayIndex > 0,
       canGoNextDay: dayIndex < dayOptions.length - 1,
       onPrevDay: () => { if (dayIndex > 0) setSelection(dayOptions[dayIndex - 1].value); },
       onNextDay: () => { if (dayIndex < dayOptions.length - 1) setSelection(dayOptions[dayIndex + 1].value); },
-      onResetDay: () => setSelection(`0:${defaultDay}`),
+      onResetDay: () => setSelection(defaultSelection),
     },
     daySelection: { options: dayOptions, selection, onChange: setSelection },
   };
