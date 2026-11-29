@@ -25,7 +25,7 @@ import EventDetailsDialog from '../features/schedule/components/EventDetailsDial
 import {dialogEventFromItem,ghostEvents,groupChangeItems,overlaps,parseDate,startTimeOptions} from '../features/my-plan/planEditing';
 import {getWeekStart,parseDaySelection,toIsoDate} from '../utils/date';
 import {usePlanItems} from '../features/plan-items/usePlanItems';
-import {filterItems,isDayOff,itemsWindow,placeItems,planItemsEnabled,upcomingItems,visibleItems,weekendWeeks} from '../features/plan-items/planItemLogic';
+import {busyWeekendDays,filterItems,isDayOff,itemsWindow,placeItems,planItemsEnabled,upcomingItems,visibleItems,weekendWeeks} from '../features/plan-items/planItemLogic';
 import PlanItemDialog from '../features/plan-items/PlanItemDialog';
 import UpcomingPanel from '../features/plan-items/UpcomingPanel';
 import StarostaPanel from '../features/plan-items/StarostaPanel';
@@ -112,6 +112,8 @@ export default function App() {
   const placedItems=useMemo(()=>{const drafts=Object.values(agentDrafts).flat();return drafts.length?[...items,...drafts]:items;},[items,agentDrafts]);
   const weekendSet=useMemo(()=>weekendWeeks(planEvents,placedItems),[planEvents,placedItems]);
   const showWeekend=useCallback(weekStart=>view.alwaysShowWeekend||weekendSet.has(toIsoDate(weekStart)),[view.alwaysShowWeekend,weekendSet]);
+  const busyWeekend=useMemo(()=>busyWeekendDays(planEvents,placedItems),[planEvents,placedItems]);
+  const busyDay=useCallback(date=>busyWeekend.has(date),[busyWeekend]);
   const [openItemId,setOpenItemId]=useState(null);
   const [upcomingOpen,setUpcomingOpen]=useState(false);
   const [starostaOpen,setStarostaOpen]=useState(false);
@@ -120,8 +122,9 @@ export default function App() {
   const navigation = useScheduleNavigation({
     minDate: effectiveTable.minDate,
     maxDate: effectiveTable.maxDate,
-    savedSettings,
     showWeekend,
+    busyDay,
+    today,
   });
   // Browsing an instructor's or a room's plan, or free rooms, across all plans; kept in the address for sharing.
   const [browse,setBrowseState]=useState(()=>browseFromSearch(window.location.search));
@@ -248,7 +251,6 @@ export default function App() {
       hiddenKinds: view.hiddenKinds,
       subjectColors: view.subjectColors,
       dimPast: view.dimPast,
-      weekOffset: navigation.weekOffset,
       currentSchedule: schedule.currentSchedule,
       scheduleGroupSets: schedule.scheduleGroupSets,
       activeGroupSetBySchedule: schedule.activeGroupSetBySchedule,

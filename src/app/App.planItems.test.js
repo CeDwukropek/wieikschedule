@@ -38,13 +38,13 @@ beforeAll(() => {
 });
 afterEach(() => { delete process.env.REACT_APP_PLAN_ITEMS; delete global.fetch; });
 
-test("a guest sees the group's entries, a Saturday entry opens the weekend and details are one click away", async () => {
+test("a guest sees the group's entries, a Sunday entry opens the weekend and details are one click away", async () => {
   process.env.REACT_APP_PLAN_ITEMS = "true";
-  const saturday = { id: "e1", scope: "group", faculty: "EiAs3", subject: "Modelowanie", group: "Lk1", kind: "poprawa",
-    timing: "slot", event_id: null, date: day(5), start_time: "09:00:00", duration_min: 90, due_time: null,
+  const sunday = { id: "e1", scope: "group", faculty: "EiAs3", subject: "Modelowanie", group: "Lk1", kind: "poprawa",
+    timing: "slot", event_id: null, date: day(6), start_time: "09:00:00", duration_min: 90, due_time: null,
     title: "Poprawa kolokwium", details: "Sala 108", state: "active", revision: 1, my_state: null, can_edit: false };
-  const otherGroup = { ...saturday, id: "e2", group: "Lk2", title: "Nie moja grupa" };
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, items: [saturday, otherGroup], roles: [] }) });
+  const otherGroup = { ...sunday, id: "e2", group: "Lk2", title: "Nie moja grupa" };
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, items: [sunday, otherGroup], roles: [] }) });
   render(<App />);
   expect(screen.getByLabelText("Plan od poniedziałku do piątku, od 7:00 do 22:00")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText("Plan od poniedziałku do niedzieli, od 7:00 do 22:00")).toBeInTheDocument());

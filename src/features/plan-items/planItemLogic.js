@@ -87,6 +87,17 @@ export function placeItems(items, weekStart, events) {
 
 // A day off ("wolne") on a weekend is no reason to show Saturday and Sunday.
 export const isDayOff = ev => String(ev.status || "").trim().toLowerCase() === "wolne";
+// ISO dates of Saturdays and Sundays with classes (not days off) or entries.
+export function busyWeekendDays(events, items = []) {
+  const days = new Set();
+  const add = date => {
+    const day = new Date(`${date}T12:00:00`).getDay();
+    if (day === 0 || day === 6) days.add(String(date).slice(0, 10));
+  };
+  for (const ev of events) if (!isDayOff(ev)) for (const date of ev.dates || []) add(date);
+  for (const item of items) if (item.date) add(item.date);
+  return days;
+}
 // Mondays (ISO dates) of weeks with anything on Saturday or Sunday.
 export function weekendWeeks(events, items = []) {
   const weeks = new Set();
