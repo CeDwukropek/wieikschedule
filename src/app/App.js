@@ -138,6 +138,12 @@ export default function App() {
   const browseData=useBrowse({browsing,weekStart:view.viewMode==='week'?navigation.viewedWeekStart:navigation.selectedDayWeekStart,
     wantDirectory:wantDirectory||browse.mode==='free'});
   const browsed=useMemo(()=>['teacher','room','subject'].includes(browse.mode)?browseTimetable(browseData.rows,browse):null,[browseData.rows,browse]);
+  // A subject's plan narrowed to some kinds of classes (e.g. only Ćwiczenia); offered when the week has more than one kind.
+  const chosenKinds=browse.mode==='subject'?browse.kinds||[]:[];
+  const kindChips=browse.mode==='subject'&&browsed&&!browseData.loading&&!browseData.error&&(browsed.kinds.length>1||chosenKinds.length>0);
+  const chosenLabels=browsed?.kinds.filter(kind=>chosenKinds.includes(kind.key)).map(kind=>kind.label.toLowerCase())||[];
+  const shownKinds=chosenLabels.length?chosenLabels.join(' i '):'zajęcia';
+  const missingKinds=chosenLabels.length?'zajęć wybranego rodzaju':'zajęć';
   const browsedSubjects=useMemo(()=>browsed?withSubjectColors(browsed.subjects,view.subjectColors):{},[browsed,view.subjectColors]);
   // A subject opens in the plan of the class it was picked from (several plans: all of them), else in one's own plan.
   const currentPlan=schedule.currentSchedule;
@@ -452,14 +458,23 @@ export default function App() {
         <p><span>{browse.mode==='free'?'Wolne sale':`Plan: ${BROWSE_MODES[browse.mode].toLowerCase()}`}</span>
           {browse.label&&<strong>{browse.label}</strong>}
           {browsed&&!browseData.loading&&!browseData.error&&<small>{browse.plan
-            ?(browsed.schedule.length?`zajęcia z planu ${browse.plan}`:`brak zajęć w tym tygodniu w planie ${browse.plan}`)
-            :(browsed.schedule.length?'zajęcia ze wszystkich planów':'brak zajęć w tym tygodniu we wszystkich planach')}</small>}
+            ?(browsed.schedule.length?`${shownKinds} z planu ${browse.plan}`:`brak ${missingKinds} w tym tygodniu w planie ${browse.plan}`)
+            :(browsed.schedule.length?`${shownKinds} ze wszystkich planów`:`brak ${missingKinds} w tym tygodniu we wszystkich planach`)}</small>}
         </p>
         {browse.mode==='subject'&&(browse.plan||schedule.currentSchedule)&&<label className="browse-all-plans">
           <input type="checkbox" checked={!browse.plan} onChange={event=>setBrowse({...browse,plan:event.target.checked?null:schedule.currentSchedule||browse.plan})}/>
           Wszystkie plany
         </label>}
         <button type="button" onClick={()=>setBrowse({mode:'mine'})}>Wróć do mojego planu</button>
+        {kindChips&&<div className="browse-kinds" role="group" aria-label="Rodzaj zajęć">
+          <span>Rodzaj:</span>
+          <button type="button" aria-pressed={!chosenKinds.length} onClick={()=>setBrowse({...browse,kinds:[]})}>Wszystkie</button>
+          {browsed.kinds.map(kind=><button key={kind.key} type="button" aria-pressed={chosenKinds.includes(kind.key)} data-kind={kind.key}
+            aria-label={`${kind.label}, ${kind.count} w tym tygodniu`}
+            onClick={()=>setBrowse({...browse,kinds:chosenKinds.includes(kind.key)?chosenKinds.filter(key=>key!==kind.key):[...chosenKinds,kind.key]})}>
+            {kind.label}<small>{kind.count}</small>
+          </button>)}
+        </div>}
         {browsed&&browseData.loading&&<p role="status">Wczytywanie zajęć wszystkich planów…</p>}
         {browsed&&browseData.error&&<p role="alert">{browseData.error} <button type="button" className="underline" onClick={browseData.retry}>Spróbuj ponownie</button></p>}
       </section>}
