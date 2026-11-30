@@ -1,4 +1,4 @@
-import { browseFromSearch, daysOff, browseSearch, browseTimetable, buildDirectory, cleanRoom, freeRooms, isRoom, roomClassEvent, roomDay, searchDirectory } from "./browseLogic";
+import { browseFromSearch, daysOff, browseSearch, browseTimetable, buildDirectory, classKind, cleanRoom, freeRooms, isRoom, roomClassEvent, roomDay, searchDirectory } from "./browseLogic";
 
 const row = (id, extra) => ({ id, faculty: "EiAs3", date: "2026-10-28", start_time: "09:15:00", duration_min: 90, subject: "Analiza",
   instructor: "dr inż. M. Pawlik", room: "A3", group: "L5", type: "laboratorium", status: "aktywne", ...extra });
@@ -93,9 +93,53 @@ test("a subject's plan spans plans and groups and tells where, with whom and for
     ["09:15", "EiAs3", "A3 · dr inż. M. Pawlik · EiAs3 L5"], ["11:00", "IwIKs3", "108D · dr inż. M. Pawlik · IwIKs3 Lk2"]]);
   // In one plan only that plan's classes count.
   expect(browseTimetable(rows, { mode: "subject", key: "analiza", plan: "IwIKs3" }).schedule.map(ev => ev.start)).toEqual(["11:00"]);
-  expect(browseFromSearch("?przedmiot=Analiza%20%20matematyczna")).toEqual({ mode: "subject", key: "analiza matematyczna", label: "Analiza matematyczna", plan: null });
+  expect(browseFromSearch("?przedmiot=Analiza%20%20matematyczna")).toEqual({ mode: "subject", key: "analiza matematyczna", label: "Analiza matematyczna", plan: null, kinds: [] });
   expect(browseFromSearch("?przedmiot=Analiza&kierunek=EiAs3")).toMatchObject({ mode: "subject", key: "analiza", plan: "EiAs3" });
   expect(browseSearch("?sala=A3", { mode: "subject", label: "Analiza" })).toBe("?przedmiot=Analiza");
   expect(browseSearch("?kierunek=X", { mode: "subject", label: "Analiza", plan: "EiAs3" })).toBe("?przedmiot=Analiza&kierunek=EiAs3");
   expect(browseSearch("?przedmiot=Analiza&kierunek=EiAs3", { mode: "mine" })).toBe("");
+});
+
+test("each spelling of a kind of classes falls into one kind", () => {
+  expect(["laboratoria", "Laboratoria", "Lab. Komp.", "laboratorium"].map(type => classKind(type).key)).toEqual(Array(4).fill("laboratoria"));
+  expect(["wykład", "Wykład"].map(type => classKind(type).key)).toEqual(["wyklad", "wyklad"]);
+  expect(classKind("Ćwiczenia")).toEqual({ key: "cwiczenia", label: "Ćwiczenia" });
+  expect(classKind("cwiczenia").key).toBe("cwiczenia");
+  expect(classKind("seminarium")).toEqual({ key: "seminarium", label: "Seminarium" });
+  expect(classKind("").key).toBe("inne");
+});
+
+test("a subject's plan narrows to the chosen kinds and counts the week's kinds", () => {
+  const rows = [
+    row(1, { type: "wykład", group: "W", start_time: "08:15:00" }),
+    row(2, { type: "Ćwiczenia", group: "Ć1", start_time: "10:00:00" }),
+    row(3, { type: "ćwiczenia", group: "Ć2", start_time: "12:00:00" }),
+    row(4, { type: "laboratoria", group: "L1", start_time: "14:00:00" }),
+    row(5, { type: "projekt", group: "P1", start_time: "14:00:00" }),
+    row(6, { subject: "Fizyka", type: "Ćwiczenia", start_time: "16:00:00" }),
+  ];
+  const subject = { mode: "subject", key: "analiza", label: "Analiza", plan: null };
+  const whole = browseTimetable(rows, subject);
+  expect(whole.schedule).toHaveLength(4);
+  expect(whole.kinds.map(({ key, count }) => [key, count])).toEqual([["wyklad", 1], ["cwiczenia", 2], ["laboratoria", 1], ["projekt", 1]]);
+  const exercises = browseTimetable(rows, { ...subject, kinds: ["cwiczenia"] });
+  expect(exercises.schedule.map(ev => ev.start)).toEqual(["10:00", "12:00"]);
+  expect(exercises.kinds).toEqual(whole.kinds);
+  // A lab held together with a project stays when either kind is chosen.
+  expect(browseTimetable(rows, { ...subject, kinds: ["projekt"] }).schedule.map(ev => ev.type)).toEqual(["Laboratoria + Projekt"]);
+  // A chosen kind with no classes this week is still offered, with no classes.
+  const lectoring = browseTimetable(rows, { ...subject, kinds: ["lektorat"] });
+  expect(lectoring.schedule).toEqual([]);
+  expect(lectoring.kinds.find(kind => kind.key === "lektorat")).toEqual({ key: "lektorat", label: "Lektorat", count: 0 });
+  // Instructors' and rooms' plans are not narrowed.
+  expect(browseTimetable(rows, { mode: "room", key: "A3", kinds: ["cwiczenia"] }).schedule).toHaveLength(5);
+});
+
+test("the chosen kinds are kept in the address of a subject's plan", () => {
+  expect(browseFromSearch("?przedmiot=Analiza&kierunek=EiAs3&rodzaj=cwiczenia,laboratoria"))
+    .toEqual({ mode: "subject", key: "analiza", label: "Analiza", plan: "EiAs3", kinds: ["cwiczenia", "laboratoria"] });
+  expect(browseFromSearch("?przedmiot=Analiza").kinds).toEqual([]);
+  expect(browseSearch("", { mode: "subject", label: "Analiza", plan: "EiAs3", kinds: ["cwiczenia", "laboratoria"] }))
+    .toBe("?przedmiot=Analiza&kierunek=EiAs3&rodzaj=cwiczenia,laboratoria");
+  expect(browseSearch("?rodzaj=cwiczenia&przedmiot=Analiza", { mode: "room", label: "A3" })).toBe("?sala=A3");
 });

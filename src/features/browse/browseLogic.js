@@ -52,6 +52,27 @@ export function searchDirectory(list, query, limit = 8) {
   return list.filter(entry => words.every(word => fold(entry.label).includes(word))).slice(0, limit);
 }
 
+// Kinds of classes a subject's plan can be narrowed to. Plans spell them differently
+// ("laboratoria", "Lab. Komp.", "wykład", "Wykład"), so each spelling falls into one kind.
+const KINDS = [
+  { key: "wyklad", label: "Wykład", test: /wyk/ },
+  { key: "cwiczenia", label: "Ćwiczenia", test: /cw/ },
+  { key: "laboratoria", label: "Laboratoria", test: /lab/ },
+  { key: "projekt", label: "Projekt", test: /proj/ },
+  { key: "lektorat", label: "Lektorat", test: /lekt/ },
+];
+const foldText = text => String(text || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
+export function classKind(type) {
+  const folded = foldText(type);
+  const known = KINDS.find(kind => kind.test.test(folded));
+  if (known) return { key: known.key, label: known.label };
+  if (!folded) return { key: "inne", label: "Inne" };
+  const label = String(type).trim();
+  return { key: folded.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "inne", label: label.charAt(0).toUpperCase() + label.slice(1) };
+}
+const kindOrder = key => { const index = KINDS.findIndex(kind => kind.key === key); return index < 0 ? KINDS.length : index; };
+const sharedKinds = shared => (shared.types.size ? [...shared.types] : [""]).map(type => classKind(type).key);
+
 const isDayOff = row => String(row.status || "").trim().toLowerCase() === "wolne";
 
 // A subject is browsed in one plan (browse.plan) or, without one, in all plans.
@@ -81,8 +102,21 @@ export function sharedClasses(rows) {
 
 // Classes of the browsed instructor, room or subject as calendar events, each with the plans and groups it is for.
 // The tile shows what the person cannot tell from the browsed plan itself (the room, the instructor, the plans and groups).
+// A subject's plan can be narrowed to some kinds of classes (browse.kinds); a class held as several kinds at once
+// stays when any of them is chosen. kinds lists the kinds of the week with their counts, chosen ones always included.
 export function browseTimetable(rows, browse) {
-  const classes = sharedClasses(rows.filter(row => matchesBrowse(row, browse)));
+  const all = sharedClasses(rows.filter(row => matchesBrowse(row, browse)));
+  const chosen = browse.mode === "subject" ? browse.kinds || [] : [];
+  const counts = new Map(chosen.map(key => [key, { ...classKind(key), key, count: 0 }]));
+  for (const shared of all) for (const type of shared.types.size ? shared.types : [""]) {
+    const kind = classKind(type);
+    const entry = counts.get(kind.key) || { ...kind, count: 0 };
+    if (entry.count === 0 && !KINDS.some(known => known.key === kind.key)) entry.label = kind.label;
+    entry.count += 1;
+    counts.set(kind.key, entry);
+  }
+  const kinds = [...counts.values()].sort((a, b) => kindOrder(a.key) - kindOrder(b.key) || a.label.localeCompare(b.label, "pl"));
+  const classes = chosen.length ? all.filter(shared => sharedKinds(shared).some(key => chosen.includes(key))) : all;
   const byId = new Map(classes.map(shared => [String(shared.row.id), shared]));
   const table = normalizeTimetable("browse", classes.map(({ row, audience }) =>
     ({ ...row, group: [...new Set([...audience.values()].flatMap(groups => [...groups]))].join("/") })));
@@ -96,7 +130,7 @@ export function browseTimetable(rows, browse) {
     const where = browse.mode === "teacher" ? [ev.room] : browse.mode === "subject" ? [ev.room, shared?.row.instructor] : [];
     return { ...ev, type, plan, note: [...where, who].filter(Boolean).join(" · ") };
   });
-  return { schedule, subjects: table.subjects };
+  return { schedule, subjects: table.subjects, kinds };
 }
 
 const hm = minutes => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -175,26 +209,30 @@ export function daysOff(rows) {
   return days;
 }
 
-// The browsed plan in the address, so it can be shared: ?prowadzacy=…, ?sala=…, ?przedmiot=…[&kierunek=…], ?wolne.
+// The browsed plan in the address, so it can be shared: ?prowadzacy=…, ?sala=…, ?przedmiot=…[&kierunek=…][&rodzaj=…], ?wolne.
 const PARAMS = { teacher: "prowadzacy", room: "sala", subject: "przedmiot" };
 const PLAN_PARAM = "kierunek";
+const KIND_PARAM = "rodzaj";
 export function browseFromSearch(search) {
   const params = new URLSearchParams(search);
   if (params.get(PARAMS.teacher)) return { mode: "teacher", key: params.get(PARAMS.teacher).trim(), label: params.get(PARAMS.teacher).trim() };
   if (params.get(PARAMS.room)) return { mode: "room", key: roomKey(params.get(PARAMS.room)), label: cleanRoom(params.get(PARAMS.room)) };
   if (params.get(PARAMS.subject)?.trim()) {
     const label = params.get(PARAMS.subject).trim().replace(/\s+/g, " ");
-    return { mode: "subject", key: subjectKey(label), label, plan: params.get(PLAN_PARAM)?.trim() || null };
+    const kinds = [...new Set(String(params.get(KIND_PARAM) || "").split(",").map(value => value.trim()).filter(Boolean)
+      .map(value => classKind(value).key))];
+    return { mode: "subject", key: subjectKey(label), label, plan: params.get(PLAN_PARAM)?.trim() || null, kinds };
   }
   if (params.has("wolne")) return { mode: "free" };
   return { mode: "mine" };
 }
 export function browseSearch(search, browse) {
   const params = new URLSearchParams(search);
-  [...Object.values(PARAMS), PLAN_PARAM, "wolne"].forEach(name => params.delete(name));
+  [...Object.values(PARAMS), PLAN_PARAM, KIND_PARAM, "wolne"].forEach(name => params.delete(name));
   if (PARAMS[browse.mode] && browse.label) params.set(PARAMS[browse.mode], browse.label);
   if (browse.mode === "subject" && browse.label && browse.plan) params.set(PLAN_PARAM, browse.plan);
+  if (browse.mode === "subject" && browse.label && browse.kinds?.length) params.set(KIND_PARAM, browse.kinds.join(","));
   if (browse.mode === "free") params.set("wolne", "");
-  const text = params.toString().replace(/wolne=(&|$)/, "wolne$1");
+  const text = params.toString().replace(/wolne=(&|$)/, "wolne$1").replace(/%2C/gi, ",");
   return text ? `?${text}` : "";
 }
