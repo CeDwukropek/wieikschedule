@@ -47,7 +47,6 @@ export function useChatbot({
   const {user}=useFirebaseAuth();
   const uidRef=useRef(user?.uid);uidRef.current=user?.uid;
   const [messages, setMessages] = useState([]);
-  const [intent,setIntent]=useState('query');
   const [input, setInput] = useState("");
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState(null);
@@ -59,7 +58,7 @@ export function useChatbot({
   const selectionKey=JSON.stringify([selectedGroups||{},externalSelections||[]]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
-  useEffect(()=>{clearLocalTokens();setIntent('query');},[user?.uid]);
+  useEffect(()=>{clearLocalTokens();},[user?.uid]);
   useEffect(()=>{
     abortRef.current?.abort();setMessages([]);setInput('');setStatus('idle');setError(null);
     sessionIdRef.current=generateSessionId();
@@ -103,11 +102,12 @@ export function useChatbot({
         sessionId: sessionIdRef.current,
         signal: controller.signal,
         history:messages.filter(msg=>msg.stage==='done').slice(-16).map(msg=>({role:msg.role,content:msg.text})),
-        intent,
+        // The agent works out from the message what to do (ask, make up, move, cancel, restore, add entries).
+        intent:'auto',
       });
       if(controller.signal.aborted||uidRef.current!==owner)return;
-      // Private-change previews live in "Mój plan"; entry previews stay in this conversation.
-      reply.proposals?.filter(proposal=>proposal.type!=='plan_items').forEach(proposal=>onProposal?.(proposal));
+      // Private-change previews live in "Mój plan"; entry and group-change previews stay in this conversation.
+      reply.proposals?.filter(proposal=>!['plan_items','group_changes'].includes(proposal.type)).forEach(proposal=>onProposal?.(proposal));
 
       setMessages((prev) =>
         prev.map((msg) =>
@@ -241,7 +241,6 @@ export function useChatbot({
   };
 
   return {
-    intent,setIntent,
     input,
     setInput,
     messages,

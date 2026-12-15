@@ -5,9 +5,18 @@ const { getSupabaseAdminClient }=require('./supabaseAdmin');
 const {validateSelection}=require('./scheduleSelection');
 const {SEMANTIC_TOOLS,queryPlan}=require('./scheduleQueries');
 const {prepareEntries}=require('./planItemAgent');
+const {findPlanClasses,prepareGroupChanges,groupAgentRoles}=require('./groupScheduleAgent');
 const {sign}=require('./toolSecret');
 // "entries": adding kolokwia, deadlines and other entries (E6.7).
-const INTENTS=['query','makeup','reschedule','cancel','restore','entries'];
+// "auto": the agent works out from the message what the person wants and may use any tool; every change is still
+// only a preview the person confirms in the app. The other intents remain for older clients.
+const INTENTS=['auto','query','makeup','reschedule','cancel','restore','entries'];
+const GROUP_TOOLS=['schedule.find_plan_classes','schedule.prepare_group_changes'];
+// Whether a context's intent allows a kind of work.
+const allows=(claims,...intents)=>claims.intent==='auto'||intents.includes(claims.intent);
+// Group changes a context may prepare: all of them in "auto", otherwise those matching the chosen operation.
+const groupActions=claims=>claims.intent==='auto'?['cancel','modify','restore']
+  :claims.intent==='reschedule'?['modify']:claims.intent==='cancel'?['cancel']:claims.intent==='restore'?['restore']:[];
 function issueContext(userId,provider,sessionId,now=Date.now(),intent='query',selection) {
   if(!['n8n','odysseus'].includes(provider))schedule.fail(422,'INVALID_PROVIDER','Nieprawidłowy agent.');
   schedule.text(sessionId,128,true);
@@ -32,37 +41,50 @@ async function dispatch(claims,name,args) {
   const context=()=>({db:getSupabaseAdminClient(),userId:claims.sub});
   if(SEMANTIC_TOOLS.includes(name)){
     if(!claims.selection)schedule.fail(422,'SELECTION_REQUIRED','Odśwież aplikację i wybierz plan oraz grupy przed rozmową.');
-    if(name==='schedule.find_makeup_options'&&claims.intent!=='makeup')schedule.fail(403,'INTENT_REQUIRED','Wybierz tryb odrabiania zajęć.');
+    if(name==='schedule.find_makeup_options'&&!allows(claims,'makeup'))schedule.fail(403,'INTENT_REQUIRED','Wybierz tryb odrabiania zajęć.');
     return queryPlan(context(),claims.selection,name,args);
   }
   if(name==='plan_items.prepare_entries'){
-    if(claims.intent!=='entries')schedule.fail(403,'INTENT_REQUIRED','Wybierz tryb „Dodać kolokwium lub termin”.');
+    if(!allows(claims,'entries'))schedule.fail(403,'INTENT_REQUIRED','Wybierz tryb „Dodać kolokwium lub termin”.');
     if(!claims.selection)schedule.fail(422,'SELECTION_REQUIRED','Odśwież aplikację i wybierz plan oraz grupy przed rozmową.');
     return prepareEntries(context(),claims.selection,args);
+  }
+  if(name==='schedule.find_plan_classes')return findPlanClasses(context(),claims.selection,args||{});
+  if(name==='schedule.prepare_group_changes'){
+    const actions=groupActions(claims);
+    if(!actions.length)schedule.fail(403,'INTENT_REQUIRED','Zmiana zajęć dla grupy wymaga trybu zmiany planu.');
+    return prepareGroupChanges(context(),args||{},{allowed:actions});
   }
   if(claims.selection&&['schedule.get_events','schedule.find_event'].includes(name)&&args?.faculty!==claims.selection.faculty)
     schedule.fail(403,'SELECTION_MISMATCH','Wybierz ten plan w aplikacji przed wyszukiwaniem.');
   if(name==='schedule.get_events')return schedule.getEvents(context(),args);
   if(name==='schedule.find_event')return schedule.getEvents(context(),args,true);
   if(name==='schedule.create_override') {
-    if(!((claims.intent==='reschedule'&&args?.action==='modify')||(claims.intent==='cancel'&&args?.action==='cancel')))
+    if(!(claims.intent==='auto'||(claims.intent==='reschedule'&&args?.action==='modify')||(claims.intent==='cancel'&&args?.action==='cancel')))
       schedule.fail(403,'INTENT_REQUIRED','Przełożenie lub odwołanie wymaga wybrania takiej operacji w aplikacji. Odrabianie nie przesuwa zajęć.');
     schedule.keys(args,['event_id','action','patch','reason']);
     return {proposal:await schedule.propose(context(),{...args,operation:'upsert'},claims.provider,claims.session_id)};
   }
   if(name==='schedule.delete_override') {
-    if(claims.intent!=='restore')schedule.fail(403,'INTENT_REQUIRED','Przywrócenie wymaga wybrania takiej operacji w aplikacji.');
+    if(!allows(claims,'restore'))schedule.fail(403,'INTENT_REQUIRED','Przywrócenie wymaga wybrania takiej operacji w aplikacji.');
     schedule.keys(args,['event_id']);return {proposal:await schedule.propose(context(),{event_id:args.event_id,operation:'delete'},claims.provider,claims.session_id)};
   }
   schedule.fail(422,'UNKNOWN_TOOL','Nieznane narzędzie.');
 }
-function availableTools(claims){
+// roles: the person's plan roles; the group tools are offered only to an admin or a starosta.
+function availableTools(claims,roles=[]){
   const {tools}=require('./scheduleToolSchemas');
   return tools.filter(tool=>SEMANTIC_TOOLS.includes(tool.name)?Boolean(claims.selection)&&
-    (tool.name!=='schedule.find_makeup_options'||claims.intent==='makeup'):
+    (tool.name!=='schedule.find_makeup_options'||allows(claims,'makeup')):
     ['schedule.get_events','schedule.find_event'].includes(tool.name)?!claims.selection:
-    tool.name==='schedule.create_override'?['reschedule','cancel'].includes(claims.intent):
-    tool.name==='schedule.delete_override'?claims.intent==='restore':
-    tool.name==='plan_items.prepare_entries'&&claims.intent==='entries'&&Boolean(claims.selection));
+    tool.name==='schedule.create_override'?allows(claims,'reschedule','cancel'):
+    tool.name==='schedule.delete_override'?allows(claims,'restore'):
+    tool.name==='schedule.find_plan_classes'?roles.length>0:
+    tool.name==='schedule.prepare_group_changes'?roles.length>0&&groupActions(claims).length>0:
+    tool.name==='plan_items.prepare_entries'&&allows(claims,'entries')&&Boolean(claims.selection));
 }
-module.exports={issueContext,readContext,dispatch,availableTools};
+// The roles that decide which group tools a context is offered (read when the agent asks for its tools).
+async function toolRoles(claims){
+  return groupAgentRoles({db:getSupabaseAdminClient(),userId:claims.sub});
+}
+module.exports={issueContext,readContext,dispatch,availableTools,toolRoles,GROUP_TOOLS};

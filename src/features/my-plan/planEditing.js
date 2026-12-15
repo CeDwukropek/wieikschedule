@@ -91,7 +91,8 @@ export function groupChangeItems(changes, rows, faculty) {
     const row = byId.get(String(change.event_id));
     if (!row) return [];
     return [{ faculty, event_id: row.id, subject: row.subject, type: row.type, group: row.group, original: pick(row),
-      kind: change.action === 'cancel' ? 'cancelled' : 'modified', current: change.action === 'cancel' ? null : pick({ ...row, ...change.patch }) }];
+      kind: change.action === 'cancel' ? 'cancelled' : 'modified', current: change.action === 'cancel' ? null : pick({ ...row, ...change.patch }),
+      reason: change.reason ?? null }];
   });
 }
 
@@ -109,7 +110,7 @@ export function ghostEvents(items, { faculties, weekStart, hideLectures = false,
     const event = mapAddedEvent({ ...item.original, event_id: item.event_id, subject: item.subject, type: item.type, group: item.group });
     if (!event) return [];
     const tile = { ...event, id: `${forGroup ? 'group-ghost' : 'ghost'}-${ghost}-${item.event_id}`, origin: 'ghost', ghost,
-      added_event_id: undefined, movedTo: item.current, ...(forGroup ? { ghostFor: 'group', group_override: true } : { personal_override: true }) };
+      added_event_id: undefined, movedTo: item.current, changeNote: (forGroup ? item.reason : item.override?.reason) || null, ...(forGroup ? { ghostFor: 'group', group_override: true } : { personal_override: true }) };
     return filterEvents([tile], forGroup ? groups : {}, hideLectures, forGroup ? showAll : true, weekStart).length ? [tile] : [];
   });
 }

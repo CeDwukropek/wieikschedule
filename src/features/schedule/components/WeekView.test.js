@@ -31,8 +31,11 @@ test('a compact occurrence opens full details with direct actions', async () => 
   expect(dialog).toHaveTextContent('A-101');
   expect(dialog).toHaveTextContent('Jan Kowalski');
   expect(dialog).toHaveTextContent('Lk1');
+  // Cancelling asks for an optional note first.
   fireEvent.click(screen.getByRole('button', {name: 'Odwołaj u mnie'}));
-  await waitFor(() => expect(actions.apply).toHaveBeenCalledWith({event_id:'occurrence-a',operation:'upsert',action:'cancel',patch:{}}));
+  fireEvent.change(screen.getByRole('textbox', {name: 'Notatka do odwołania (opcjonalnie)'}), {target: {value: 'Prowadzący chory'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Odwołaj u mnie'}));
+  await waitFor(() => expect(actions.apply).toHaveBeenCalledWith({event_id:'occurrence-a',operation:'upsert',action:'cancel',patch:{},reason:'Prowadzący chory'}));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(trigger).toHaveFocus();
 });
@@ -132,7 +135,7 @@ test('overlapping events remain independently selectable and cancel closes detai
 
 test('a cancelled class stays visible faded and can be restored from its details', async () => {
   const actions = planActions();
-  const ghost = {...event, id: 'ghost-cancelled-occurrence-a', origin: 'ghost', ghost: 'cancelled', personal_override: true};
+  const ghost = {...event, id: 'ghost-cancelled-occurrence-a', origin: 'ghost', ghost: 'cancelled', personal_override: true, changeNote: 'Wyjazd'};
   const moved = {...event, id: 'ghost-moved', event_id: 'occurrence-b', origin: 'ghost', ghost: 'moved-from', personal_override: true,
     movedTo: {date: '2026-10-22', start_time: '12:00:00', duration_min: 90, room: 'A-101'}};
   render(<WeekView events={[ghost, moved]} viewedWeekStart={monday} planActions={actions}/>);
@@ -140,6 +143,7 @@ test('a cancelled class stays visible faded and can be restored from its details
   expect(screen.getByRole('button', {name: /^Przeniesione: .*→ czw 22\.10 12:00/})).toHaveAttribute('data-ghost', 'moved-from');
   fireEvent.click(screen.getByRole('button', {name: /^Odwołane u mnie/}));
   expect(screen.queryByRole('button', {name: 'Zmień'})).not.toBeInTheDocument();
+  expect(screen.getByRole('dialog')).toHaveTextContent('Notatka: Wyjazd');
   fireEvent.click(screen.getByRole('button', {name: 'Przywróć zajęcia'}));
   await waitFor(() => expect(actions.apply).toHaveBeenCalledWith({event_id: 'occurrence-a', operation: 'delete'}));
 });

@@ -44,15 +44,15 @@ test('an expired preview cannot be confirmed', () => {
   expect(screen.getByRole('button', { name: /Zatwierdź zaznaczone/ })).toBeDisabled();
 });
 
-test('the chat offers the entries mode, enlarges on demand and shows the preview under the answer', () => {
+test('the chat has no manual mode choice, enlarges on demand and shows the preview under the answer', () => {
   const onToggleLarge = jest.fn();
   const previous = process.env.REACT_APP_PERSONAL_SCHEDULE;
   process.env.REACT_APP_PERSONAL_SCHEDULE = 'true';
   const messages = [{ id: 'm1', role: 'assistant', stage: 'done', text: 'Przygotowałem podgląd.', payload: { output: 'x', proposals: [proposal, { id: 'override', event_id: 'e' }] } }];
-  render(<ChatPanel isChatMode isChatWindowOpen messages={messages} status="idle" intent="entries" onIntentChange={() => {}} entriesEnabled
+  render(<ChatPanel isChatMode isChatWindowOpen messages={messages} status="idle"
     onConfirmEntries={jest.fn()} onToggleLarge={onToggleLarge} onResizeStart={() => {}}/>);
   process.env.REACT_APP_PERSONAL_SCHEDULE = previous;
-  expect(screen.getByRole('option', { name: 'Dodać kolokwium lub termin' })).toBeInTheDocument();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Powiększ czat' }));
   expect(onToggleLarge).toHaveBeenCalled();
   expect(within(screen.getByRole('log')).getAllByRole('group', { name: 'Podgląd: Analiza obwodów' })).toHaveLength(1);

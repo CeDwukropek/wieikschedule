@@ -133,6 +133,7 @@ export default function FloatingMenu({
     onProposal,
     entriesEnabled = false,
     onConfirmEntries,
+    onConfirmGroupChanges,
     onDrafts,
   } = chatState || {};
 
@@ -191,7 +192,6 @@ export default function FloatingMenu({
     addingEventId,
     addedEventIds,
     slotErrors,
-    intent,setIntent,
   } = useChatbot({
     scheduleName,
     selectedGroups,
@@ -550,10 +550,8 @@ export default function FloatingMenu({
                 addingEventId={addingEventId}
                 addedEventIds={addedEventIds}
                 slotErrors={slotErrors}
-                intent={intent}
-                onIntentChange={setIntent}
-                entriesEnabled={entriesEnabled}
-                onConfirmEntries={onConfirmEntries}
+                onConfirmEntries={entriesEnabled ? onConfirmEntries : undefined}
+                onConfirmGroupChanges={onConfirmGroupChanges}
                 onDrafts={onDrafts}
                 large={chatLarge}
                 onToggleLarge={() => setChatLarge((previous) => !previous)}
