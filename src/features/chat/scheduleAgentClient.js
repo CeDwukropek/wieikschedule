@@ -1,7 +1,9 @@
 import {personalRequest} from '../my-plan/personalScheduleApi';
 import {auth} from '../../lib/firebaseClient';
 import {nativeUrl,nativeCapabilities,localToken} from './localOdysseus';
-export async function sendScheduleAgentMessage({message,scheduleName,sessionId,selectedGroups={},externalSelections=[],intent='query',history=[],signal}) {
+import {guessIntent} from './guessIntent';
+// intent "auto": the agent works out from the message what the person wants.
+export async function sendScheduleAgentMessage({message,scheduleName,sessionId,selectedGroups={},externalSelections=[],intent:wanted='auto',history=[],signal}) {
   const {settings}=await personalRequest('ai-settings');
   const body={message,faculty:scheduleName,session_id:sessionId,history:history.slice(-16)};
   if(settings.provider==='n8n')return personalRequest('chat',body);
@@ -9,9 +11,11 @@ export async function sendScheduleAgentMessage({message,scheduleName,sessionId,s
   const uid=auth?.currentUser?.uid;
   const capabilities=await nativeCapabilities(settings.local_endpoint,uid,localToken(uid),signal);
   if(!capabilities.endpoints?.length)throw new Error('Odysseus nie ma dopuszczonego połączenia z modelem dla planu.');
-  // Modes added later (e.g. "entries") need a matching Odysseus; an older one would refuse the context.
-  if(Array.isArray(capabilities.intents)&&!capabilities.intents.includes(intent))
-    throw new Error('Ten Odysseus nie obsługuje jeszcze tego trybu rozmowy. Zaktualizuj Odysseusa albo wybierz inny tryb.');
+  // Modes added later (e.g. "auto", "entries") need a matching Odysseus; an older one would refuse the context, so
+  // for it the operation is guessed from the message instead.
+  const known=Array.isArray(capabilities.intents)?capabilities.intents:null;
+  const intent=!known||known.includes(wanted)?wanted:wanted==='auto'?guessIntent(message,known):null;
+  if(!intent)throw new Error('Ten Odysseus nie obsługuje jeszcze tego trybu rozmowy. Zaktualizuj Odysseusa.');
   if(!settings.local_model)throw new Error('W ustawieniach AI połącz Odysseusa i wybierz jego model.');
   const endpoint=capabilities.endpoints.find(row=>row.id===settings.local_endpoint_id);
   if(!endpoint||!endpoint.models.includes(settings.local_model))throw new Error('Zapisany model lub połączenie jest niedostępne. W ustawieniach AI odśwież połączenie z Odysseusem i wybierz model.');

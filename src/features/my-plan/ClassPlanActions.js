@@ -19,6 +19,9 @@ export function EntriesNotice({ entries }) {
     Twój plan — termin napisania ustal z prowadzącym.</p>;
 }
 
+// The note left when a class was cancelled or moved.
+const ChangeNote = ({ note }) => (note ? <p className="plan-change-note"><MessageSquare size={15} aria-hidden="true"/>Notatka: {note}</p> : null);
+
 // Private changes of a class occurrence, made from its details dialog; with a series, also of the following
 // occurrences or all of them, saved together. "Zmień" makes the date, hours, room and instructor editable in place
 // (onEditingChange lets the dialog hide its read-only rows meanwhile); whom a change concerns is asked only then.
@@ -101,7 +104,8 @@ export default function ClassPlanActions({ ev, current, planActions, onDone, onB
     if (changes.length > MAX_SERIES_CHANGES) { setError(`Naraz można zmienić najwyżej ${MAX_SERIES_CHANGES} zajęć.`); return; }
     run(() => (forGroup ? groupActions.apply(changes, message(changes.length)) : planActions.applyBatch(changes, message(changes.length))));
   };
-  const cancelOne = () => run(() => planActions.apply({ event_id: ev.event_id, operation: 'upsert', action: 'cancel', patch: {} }));
+  const cancelOne = () => run(() => planActions.apply({ event_id: ev.event_id, operation: 'upsert', action: 'cancel', patch: {},
+    reason: form.reason.trim() || null }));
   const restoreOne = () => run(() => planActions.apply({ event_id: ev.event_id, operation: 'delete' }));
   // Changing the start keeps the length; the end can still be adjusted.
   const setStart = start => setForm(previous => ({ ...previous, start,
@@ -120,6 +124,7 @@ export default function ClassPlanActions({ ev, current, planActions, onDone, onB
   // Cancelled or moved by a starosta for the whole group: a starosta can bring it back for everyone.
   if (ev.ghost && ev.ghostFor === 'group') return <div className="event-details-actions">
     <p>{ev.ghost === 'cancelled' ? 'Starosta odwołał te zajęcia dla całej grupy.' : `Starosta przeniósł te zajęcia dla grupy na ${describeSlot(ev.movedTo)}.`}</p>
+    <ChangeNote note={ev.changeNote}/>
     {groupActions && groupChange && <button type="button" className="event-details-edit" disabled={busy}
       onClick={() => run(() => groupActions.apply([{ event_id: ev.event_id, operation: 'delete', revision: groupChange.revision }],
         'Przywrócono zajęcia dla grupy.'))}><RotateCcw size={16}/>Przywróć dla grupy</button>}
@@ -128,6 +133,7 @@ export default function ClassPlanActions({ ev, current, planActions, onDone, onB
   if (ev.ghost) return <div className="event-details-actions">
     <EntriesNotice entries={entries}/>
     <p>{ev.ghost === 'cancelled' ? 'Te zajęcia są odwołane tylko w Twoim planie.' : `Zajęcia przeniesiono na ${describeSlot(ev.movedTo)}.`}</p>
+    <ChangeNote note={ev.changeNote}/>
     <button type="button" className="event-details-edit" disabled={busy} onClick={restoreOne}>
       <RotateCcw size={16}/>{ev.ghost === 'cancelled' ? 'Przywróć zajęcia' : 'Przywróć ten termin'}
     </button>
@@ -150,7 +156,7 @@ export default function ClassPlanActions({ ev, current, planActions, onDone, onB
           ? <button type="button" className="event-details-remove" disabled={busy} aria-label="Usuń z mojego planu" title="Usuń z mojego planu"
             onClick={() => run(() => planActions.removeAdded(ev.added_event_id))}><Trash2 size={18}/></button>
           : <button type="button" className="event-details-remove" disabled={busy} aria-label="Odwołaj u mnie" title="Odwołaj u mnie"
-            onClick={() => hasSeries || groupActions ? setMode('cancel') : cancelOne()}><Ban size={18}/></button>}
+            onClick={() => setMode('cancel')}><Ban size={18}/></button>}
         {onAddEntry && <button type="button" className="plan-icon-add" disabled={busy} aria-label="Dodaj kolokwium lub termin"
           title="Dodaj kolokwium lub termin" onClick={onAddEntry}><CalendarPlus size={18}/></button>}
         <button type="button" className="event-details-edit" disabled={busy} aria-label="Zmień" title="Zmień" onClick={() => setMode('change')}>
@@ -160,6 +166,10 @@ export default function ClassPlanActions({ ev, current, planActions, onDone, onB
     {mode === 'cancel' && <>
       {who}
       {scope}
+      <label className="plan-cancel-note"><span><MessageSquare size={15} aria-hidden="true"/>Notatka (opcjonalnie)</span>
+        <textarea aria-label="Notatka do odwołania (opcjonalnie)" rows={2} maxLength={1000} disabled={busy}
+          placeholder={forGroup ? 'Np. prowadzący chory — zobaczy ją cała grupa' : 'Np. powód odwołania'}
+          value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })}/></label>
       <p>{forGroup ? `Zajęcia (${series ? classes(chosen.length) : 'tylko te'}) znikną z planu całej grupy.`
         : series ? `Odwołasz ${classes(chosen.length)} z tej serii, tylko w Twoim planie.` : 'Odwołasz tylko te zajęcia, tylko w Twoim planie.'}</p>
       <div className="plan-form-buttons">

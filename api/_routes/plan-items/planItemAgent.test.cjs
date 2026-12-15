@@ -67,3 +67,11 @@ test('only the prepared entries of one\'s own unexpired preview are saved; only 
   await assert.rejects(agent.confirmEntries(ctx,{proposal,indexes:[1]},now),{code:'TIME_REQUIRED'});
   await assert.rejects(agent.confirmEntries(ctx,{proposal,indexes:[0],times:{0:'08:00'}},now),{code:'INVALID_ARGUMENTS'});
 });
+
+test('an admin prepares entries for a group they did not choose in the app; others cannot name one',async()=>{
+  const admin={db:db({roles:[{role:'admin'}]}),userId:'u'};
+  const result=await agent.prepareEntries(admin,{faculty:'EiAs3',groups:{L:'L4'}},{kind:'kolokwium',subject:'analiza obwodów',group:'L2',terms:[{date:'2026-11-06'}]},now,load);
+  assert.deepEqual([result.proposal.items[0].item.event_id,result.proposal.items[0].item.group,result.proposal.items[0].item.scope],['other','L2','group']);
+  const student={db:db(),userId:'u'};
+  await assert.rejects(agent.prepareEntries(student,selection,{kind:'kolokwium',subject:'analiza obwodów',group:'L2',terms:[{date:'2026-11-06'}]},now,load),{code:'FORBIDDEN'});
+});

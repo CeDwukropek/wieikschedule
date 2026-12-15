@@ -1,5 +1,5 @@
 const {keys}=require('../../_lib/schedule');
-const {readContext,dispatch,availableTools}=require('../../_lib/scheduleTools');
+const {readContext,dispatch,availableTools,toolRoles}=require('../../_lib/scheduleTools');
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   if(!['POST','GET'].includes(req.method))return res.status(405).json({ok:false,error:'METHOD_NOT_ALLOWED'});
@@ -8,7 +8,7 @@ module.exports=async(req,res)=>{
     const claims=readContext(token);
     if(req.method==='GET'){
       return res.status(200).json({ok:true,protocol:'wieik-schedule-v1',provider:claims.provider,session_id:claims.session_id,
-        principal:claims.sub,intent:claims.intent,selection:claims.selection||null,tools:availableTools(claims)});
+        principal:claims.sub,intent:claims.intent,selection:claims.selection||null,tools:availableTools(claims,await toolRoles(claims))});
     }
     keys(req.body,['tool','arguments']);
     return res.status(200).json({ok:true,result:await dispatch(claims,req.body.tool,req.body.arguments)});

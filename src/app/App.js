@@ -419,6 +419,9 @@ export default function App() {
           // Kolokwia and deadlines from the agent: saved only from its preview, exactly as prepared.
           entriesEnabled: Boolean(user&&itemsOn),
           onDrafts: setDrafts,
+          // Changes for the whole group prepared by the agent (admin: any plan and group), saved like a change by hand.
+          onConfirmGroupChanges: groupOn&&user?async proposal=>applyGroupChange(proposal.changes,
+            proposal.changes.length===1?'Zapisano zmianę dla grupy.':`Zapisano zmiany dla grupy (${proposal.changes.length}).`):undefined,
           onConfirmEntries: async body=>{
             const data=await planItemsRequest('confirm-agent',{method:'POST',body});
             planItems.refresh();

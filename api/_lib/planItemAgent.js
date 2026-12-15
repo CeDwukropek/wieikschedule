@@ -32,7 +32,8 @@ function readTerm(term){
   return term;
 }
 function readArgs(args){
-  keys(args,['kind','subject','class_kind','scope','title','details','terms']);
+  keys(args,['kind','subject','class_kind','scope','title','details','terms','faculty','group']);
+  text(args.faculty,256);text(args.group,64);
   if(!planItems.KINDS.includes(args.kind))fail(422,'INVALID_KIND','Nieznany rodzaj wpisu.');
   text(args.subject,256,true);
   if(args.class_kind!=null&&!CLASS_KINDS.includes(args.class_kind))fail(422,'INVALID_KIND','Wybierz poprawny rodzaj zajęć.');
@@ -49,8 +50,15 @@ function duplicateOf(existing,item,userId){
       &&row.date===item.date&&hhmm(row.start_time||row.due_time)===hhmm(item.start_time||item.due_time)));
 }
 
-async function prepareEntries(ctx,selection,rawArgs,now=new Date(),load=loadPlan){
+async function prepareEntries(ctx,rawSelection,rawArgs,now=new Date(),load=loadPlan){
   const args=readArgs(rawArgs);
+  const roles=await planItems.myRoles(ctx);
+  // An admin (any plan) or a starosta (their plan, their group) may name another plan or group than those chosen in
+  // the app; the entries then belong to that group.
+  const faculty=args.faculty?.trim()||rawSelection.faculty,target=args.group?.trim()||null;
+  if((faculty!==rawSelection.faculty||target)&&!planItems.canEdit({scope:'group',faculty,group:target},roles,ctx.userId))
+    fail(403,'FORBIDDEN','Inny plan lub grupę może wskazać tylko admin albo starosta.');
+  const selection=faculty===rawSelection.faculty&&!target?rawSelection:{faculty,groups:target?{group:target}:rawSelection.groups};
   const data=await load(ctx,selection);
   const rows=data.source.filter(row=>row.faculty===selection.faculty);
   if(!rows.length)return {status:'data_unavailable',message:'Brak danych wybranego planu.'};
@@ -63,10 +71,10 @@ async function prepareEntries(ctx,selection,rawArgs,now=new Date(),load=loadPlan
     &&belongsToUser(row,selection.groups)&&(!subject.kind||eventKind(row.type)===subject.kind))
     .sort((a,b)=>(eventKind(a.type)==='lecture')-(eventKind(b.type)==='lecture')||a.date.localeCompare(b.date)||a.start_time.localeCompare(b.start_time));
   if(!own.length)return {status:'no_classes',subject:subject.subject,
-    message:`Nie znalazłem zajęć z przedmiotu ${subject.subject} dla Twoich grup. Sprawdź wybrane grupy w aplikacji.`};
+    message:target?`Grupa ${target} nie ma zajęć z przedmiotu ${subject.subject}.`
+      :`Nie znalazłem zajęć z przedmiotu ${subject.subject} dla Twoich grup. Sprawdź wybrane grupy w aplikacji.`};
   const groupOf=row=>String(row.group||'').trim()||null;
   const ownGroup=groupOf(own.find(row=>eventKind(row.type)!=='lecture')||own[0]);
-  const roles=await planItems.myRoles(ctx);
   const dates=args.terms.map(term=>term.date).sort();
   const existing=await pages(ctx.db.from('plan_items').select('id,scope,owner_id,kind,timing,event_id,subject,group,date,start_time,due_time')
     .eq('faculty',selection.faculty).is('deleted_at',null).gte('date',dates[0]).lte('date',dates.at(-1)).order('id'));

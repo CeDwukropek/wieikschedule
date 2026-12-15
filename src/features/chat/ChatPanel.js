@@ -4,6 +4,7 @@ import { Bot, Maximize2, Minimize2, Trash2 } from "lucide-react";
 import SlotChoicesMessage from "./SlotChoicesMessage";
 import SchedulePlanMessage from "./SchedulePlanMessage";
 import PlanItemsPreview from "./PlanItemsPreview";
+import GroupChangesPreview from "./GroupChangesPreview";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -86,9 +87,8 @@ export default function ChatPanel({
   addingEventId,
   addedEventIds,
   slotErrors,
-  intent='query',onIntentChange,
-  entriesEnabled=false,
   onConfirmEntries,
+  onConfirmGroupChanges,
   onDrafts,
   large=false,
   onToggleLarge,
@@ -230,15 +230,6 @@ export default function ChatPanel({
         </div>
       ) : null}
 
-      {onIntentChange&&process.env.REACT_APP_PERSONAL_SCHEDULE==='true'&&<label className="block px-3 py-2 text-xs text-neutral-300">Co chcesz zrobić?
-        <select className="ml-2 rounded bg-neutral-800 p-1" value={intent} disabled={status==='sending'||status==='waiting'} onChange={event=>onIntentChange(event.target.value)}>
-          <option value="query">Sprawdzić plan</option><option value="makeup">Znaleźć termin odrobienia</option>
-          <option value="reschedule">Przełożyć moje zajęcia</option><option value="cancel">Odwołać tylko dla mnie</option>
-          <option value="restore">Przywrócić plan uczelni</option>
-          {entriesEnabled&&<option value="entries">Dodać kolokwium lub termin</option>}
-        </select>
-      </label>}
-
       <div
         ref={messagesContainerRef}
         onScroll={handleMessagesScroll}
@@ -253,7 +244,7 @@ export default function ChatPanel({
           <div className="h-full flex flex-col items-center justify-center text-center px-5 text-neutral-400">
             <Bot className="w-8 h-8 mb-2 text-neutral-500" />
             <p className="text-sm text-neutral-200">W czym mogę pomóc?</p>
-            <p className="mt-1 text-xs">Zapytaj o zajęcia, wolne okienko lub termin odrobienia.</p>
+            <p className="mt-1 text-xs">Napisz, co chcesz zrobić: zapytać o zajęcia, znaleźć odrobienie, przełożyć lub odwołać zajęcia (także z notatką) albo dodać kolokwium.</p>
           </div>
         ) : (
           messages.map((message) => {
@@ -289,6 +280,8 @@ export default function ChatPanel({
                 )}
                 {onConfirmEntries && message.payload?.proposals?.filter(proposal => proposal.type === "plan_items")
                   .map(proposal => <PlanItemsPreview key={proposal.id} proposal={proposal} onConfirm={onConfirmEntries} onDrafts={onDrafts} />)}
+                {message.payload?.proposals?.filter(proposal => proposal.type === "group_changes")
+                  .map(proposal => <GroupChangesPreview key={proposal.id} proposal={proposal} onConfirm={onConfirmGroupChanges} />)}
               </div>
             );
           })

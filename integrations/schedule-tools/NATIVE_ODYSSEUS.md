@@ -17,10 +17,13 @@ wprowadzić go ponownie. W Firebase zapisujemy adres, wybór modelu i opcję
 pamięci. Zapisany wcześniej klucz OpenAI jest zachowany. Konto Firebase nadal
 określa właściciela prywatnego planu, konto Odysseusa — właściciela sesji lokalnej.
 
-W czacie wybierz operację: pytanie, odrobienie, przełożenie, odwołanie lub
-przywrócenie. Token narzędzi jest podpisany dla tej operacji i rozmowy, ważny
-5 minut. Pytanie i odrobienie nie mogą utworzyć override nawet przy błędnym
-wywołaniu przez model. Dopiski wymagają kliknięcia karty istniejącego terminu;
+W czacie nie wybiera się operacji: aplikacja wysyła tryb `auto`, a agent sam
+rozpoznaje z wiadomości, czy to pytanie, odrobienie, przełożenie, odwołanie (z
+opcjonalną notatką), przywrócenie czy kolokwium. Token narzędzi jest podpisany dla
+trybu i rozmowy, ważny 5 minut. Każda zmiana jest tylko podglądem do zatwierdzenia.
+Admin i starości dostają też narzędzia zmian dla grupy (`schedule.find_plan_classes`,
+`schedule.prepare_group_changes`); admin — dla całego planu, każdej grupy. Starszy
+Odysseus bez trybu `auto` dostaje tryb zgadnięty z wiadomości (`guessIntent`). Dopiski wymagają kliknięcia karty istniejącego terminu;
 zmiany wymagają osobnego zatwierdzenia podglądu w aplikacji.
 
 ## Osobna instancja
