@@ -33,6 +33,7 @@ import {planItemsRequest} from '../features/plan-items/planItemsApi';
 import {canWriteGroup,classGroup,facultyOf,makeupItem,slotTerm,subjectsOf,termsLabel,withRevisions} from '../features/plan-items/planItemEditing';
 import {usePlanReminders} from '../features/plan-items/usePlanReminders';
 import {reviewItems} from '../features/plan-items/planRoles';
+import {useRefreshOnReturn} from '../lib/useRefreshOnReturn';
 import {subjectNames,withSubjectColors} from '../features/schedule/logic/subjectColors';
 import {BROWSE_MODES,browseFromSearch,browseSearch,browseTimetable,cleanRoom,roomKey,subjectKey} from '../features/browse/browseLogic';
 import {useBrowse} from '../features/browse/useBrowse';
@@ -93,6 +94,13 @@ export default function App() {
   const itemsRange=useMemo(()=>itemsWindow(today),[today]);
   const planItems=usePlanItems({enabled:itemsOn,uid:user?.uid,faculties,window:itemsRange});
   const planReminders=usePlanReminders({enabled:itemsOn,uid:user?.uid});
+  // Group changes, entries and one's own plan made on another device show up when the app is opened again.
+  const {refresh:refreshGroup}=group,{refresh:refreshItems}=planItems,{refresh:refreshPersonal}=personal;
+  useRefreshOnReturn(useCallback(()=>{
+    if(groupOn)refreshGroup();
+    if(itemsOn)refreshItems();
+    if(personalEnabled&&user)refreshPersonal();
+  },[groupOn,itemsOn,personalEnabled,user,refreshGroup,refreshItems,refreshPersonal]));
   // Every occurrence of the plan (lectures included, so an entry on a hidden lecture still shows).
   const planEvents=useMemo(()=>mergeEvents({...eventOptions,hideLectures:false,weekStart:null}),[eventOptions]);
   const relevantItems=useMemo(()=>visibleItems(planItems.items,planEvents,{scheduleId:schedule.currentSchedule,showAll:view.showAll}),
@@ -383,6 +391,8 @@ export default function App() {
             await schedule.handleRefreshSchedule();
             myPlan.refresh();
             personal.refresh();
+            group.refresh();
+            planItems.refresh();
           },
           activeGroupSetId: schedule.activeGroupSetId,
           activeGroupSetName: schedule.activeGroupSetName,
