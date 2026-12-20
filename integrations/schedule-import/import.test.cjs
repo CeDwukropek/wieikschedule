@@ -91,6 +91,9 @@ test("failed, empty, partial or malformed snapshots produce no usable output", (
   assert.throws(() => normalized([series({ durationMin: -1 })]), /duration/);
   assert.throws(() => normalized([series({ intervalWeeks: 0 })]), /interval/);
   assert.throws(() => normalized([series({ overrides: [{ room: "102" }] })]), /overrides/);
+  assert.throws(() => normalized([series({ overrides: null })]), /overrides/);
+  const { overrides: _unused, ...withoutKey } = series();  // the site omitted the key for a new series
+  assert.equal(normalized([withoutKey]).rows.filter((row) => row.status === "aktywne").length, 1);
   assert.throws(() => normalized([series(), series()]), /Duplicate source series/);
   assert.throws(() => normalized(undefined, [{ scope: "TEST", date: "2026-10-05" }]), /Scoped/);
   assert.throws(() => normalized(undefined, [
