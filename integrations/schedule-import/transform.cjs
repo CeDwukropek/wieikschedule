@@ -107,8 +107,10 @@ function transformSnapshots(schedule, blocks) {
     assert(Number.isInteger(event.intervalWeeks) && event.intervalWeeks > 0 && event.intervalWeeks <= 52,
       "Invalid recurrence interval");
     const dates = new Set(datesBetween(event.startDate, event.endDate, event.intervalWeeks * 7));
-    // The API uses [] for an empty override map, and objects for nonempty maps.
-    const overrides = Array.isArray(event.overrides) && event.overrides.length === 0 ? {} : event.overrides;
+    // The API uses [] for an empty override map, and objects for nonempty maps. A series created
+    // recently on the site came without the key at all (2026-12-19): no overrides either.
+    const overrides = event.overrides === undefined ||
+      (Array.isArray(event.overrides) && event.overrides.length === 0) ? {} : event.overrides;
     assert(overrides && typeof overrides === "object" && !Array.isArray(overrides), "Invalid overrides");
     assert(Object.keys(overrides).length <= MAX_ROWS, "Too many source overrides");
     assert(Array.isArray(event.excludedDates) && event.excludedDates.length <= MAX_ROWS, "Invalid excludedDates");
