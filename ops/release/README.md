@@ -219,3 +219,24 @@ Zakładka „Nieobecności” i przyciski obecności pokazują się dopiero z fl
 2. `REACT_APP_ABSENCES=true` w Vercelu (Production) i ponowny deploy.
 
 Wycofanie: wyłączyć flagę, potem `DROP TABLE public.attendance, public.absence_limits, public.group_absence_limits;`.
+
+# Powiadomienia na telefon (20261230)
+
+Web Push bez zewnętrznej usługi: serwer szyfruje i podpisuje wiadomości sam (`api/_lib/webPush.js`), a wysyła je
+`POST /api/plan-items/push-dispatch` co 5 minut, wywoływany przez n8n (crony Vercel Hobby są raz dziennie, a liczba
+funkcji się nie zmienia). Nowe tabele `push_subscriptions` i `push_deliveries`, nic istniejącego się nie zmienia.
+Wymaga trybu offline (service worker, PR #154). Kolejność:
+
+1. Migracja (po kopii jak wyżej):
+   ```sh
+   docker run --rm --env-file "$ENV" -v "$PWD":/repo:ro postgres:17-bookworm \
+     sh -c 'DB_URL="$SUPABASE_DB_URL" sh /repo/ops/release/apply.sh migration 20261230_push_notifications'
+   ```
+2. Klucze VAPID, raz na zawsze (nowa para unieważnia wszystkie włączone powiadomienia): `node scripts/vapid-keys.cjs`.
+   W Vercelu (tylko Production): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=mailto:<adres kontaktowy>`,
+   `PUSH_DISPATCH_SECRET` (losowe, ≥32 znaki, np. `openssl rand -base64 36`) i `REACT_APP_PUSH_NOTIFICATIONS=true`; redeploy.
+3. n8n: import `integrations/push/n8n-push-dispatch.json`, w środowisku n8n `WIEIK_PUSH_DISPATCH_SECRET` (to samo co
+   `PUSH_DISPATCH_SECRET`) i opcjonalnie `WIEIK_APP_URL`; aktywować. Ręczne wywołanie zwraca
+   `{"ok":true,"subscriptions":…,"messages":…,"sent":…}`.
+
+Wycofanie: wyłączyć workflow i flagę; `DROP TABLE public.push_deliveries, public.push_subscriptions;`.
