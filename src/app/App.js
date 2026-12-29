@@ -52,6 +52,7 @@ import {useToday} from '../lib/useToday';
 import {usePushNotifications} from '../features/notifications/usePushNotifications';
 import {lazyWithReload} from '../lib/lazyWithReload';
 import {subjectNames,withSubjectColors} from '../features/schedule/logic/subjectColors';
+import {notesForAgent,withSubjectNotes} from '../features/notes/subjectNotes';
 import {BROWSE_MODES,browseFromSearch,browseSearch,browseTimetable,cleanRoom,roomKey,subjectKey} from '../features/browse/browseLogic';
 import {useBrowse} from '../features/browse/useBrowse';
 import FreeRoomsView from '../features/browse/FreeRoomsView';
@@ -206,7 +207,7 @@ export default function App() {
   const chosenLabels=browsed?.kinds.filter(kind=>chosenKinds.includes(kind.key)).map(kind=>kind.label.toLowerCase())||[];
   const shownKinds=chosenLabels.length?chosenLabels.join(' i '):'zajęcia';
   const missingKinds=chosenLabels.length?'zajęć wybranego rodzaju':'zajęć';
-  const browsedSubjects=useMemo(()=>browsed?withSubjectColors(browsed.subjects,view.subjectColors):{},[browsed,view.subjectColors]);
+  const browsedSubjects=useMemo(()=>browsed?withSubjectNotes(withSubjectColors(browsed.subjects,view.subjectColors),view.subjectNotes):{},[browsed,view.subjectColors,view.subjectNotes]);
   // A subject opens in the plan of the class it was picked from (several plans: all of them), else in one's own plan.
   const currentPlan=schedule.currentSchedule;
   const browseFrom=useCallback(({teacher,room,subject,plan})=>setBrowse(teacher?{mode:'teacher',key:teacher,label:teacher}
@@ -339,6 +340,8 @@ export default function App() {
       entryScope: view.entryScope,
       hiddenKinds: view.hiddenKinds,
       subjectColors: view.subjectColors,
+      subjectNotes: view.subjectNotes,
+      notesAssistant: view.notesAssistant,
       dimPast: view.dimPast,
       currentSchedule: schedule.currentSchedule,
       scheduleGroupSets: schedule.scheduleGroupSets,
@@ -412,7 +415,7 @@ export default function App() {
     const start=inWeek?Math.min(Math.max(new Date().getHours()+1,8),20)*60:8*60;
     setDraft({term:slotTerm(inWeek?todayIso:weekStart,start,start),faculty:schedule.currentSchedule});
   };
-  const subjects=useMemo(()=>withSubjectColors(schedule.subjects,view.subjectColors),[schedule.subjects,view.subjectColors]);
+  const subjects=useMemo(()=>withSubjectNotes(withSubjectColors(schedule.subjects,view.subjectColors),view.subjectNotes),[schedule.subjects,view.subjectColors,view.subjectNotes]);
   // Shows the week of the missed class with other groups' classes to choose from.
   const startMakeup=(ev,date)=>{
     setBrowse({mode:'mine'});
@@ -677,6 +680,16 @@ export default function App() {
               return color?{...rest,[name]:color}:rest;
             }),
           }:undefined,
+          subjectNotes: view.setSubjectNotes?{
+            names: planSubjectNames||[],
+            chosen: view.subjectNotes||{},
+            onChoose: (name,target)=>view.setSubjectNotes(prev=>{
+              const {[name]:_previous,...rest}=prev||{};
+              return target?{...rest,[name]:target}:rest;
+            }),
+            // Only the person's own Odysseus reads notes; with OpenAI through this app there is nothing to turn on.
+            ...(process.env.REACT_APP_PERSONAL_SCHEDULE==='true'?{assistant:view.notesAssistant,onAssistant:view.setNotesAssistant}:{}),
+          }:undefined,
           entryFilter: itemsOn?{
             scope: view.entryScope,
             hiddenKinds: view.hiddenKinds,
@@ -700,6 +713,7 @@ export default function App() {
       {chatEnabled&&<ChatDock open={chatOpen} onClose={closeChat} prompt={chatPrompt} onPromptUsed={()=>setChatPrompt(null)} chatState={{
           scheduleName: schedule.currentSchedule,
           selectedGroups: schedule.studentGroups,
+          notes: view.notesAssistant?.use?{cloud:Boolean(view.notesAssistant.cloud),links:notesForAgent(view.subjectNotes)}:null,
           externalSelections: schedule.activeExternalSelections.map(item=>({
             faculty:item.scheduleId,groups:{[item.groupType]:item.groupValue},
             subject:item.subjectKey?tables[item.scheduleId]?.subjects?.[item.subjectKey]?.name:null,

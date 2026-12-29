@@ -9,6 +9,9 @@ export function useViewSettings(savedSettings) {
   const [hiddenKinds, setHiddenKinds] = useState(savedSettings?.hiddenKinds ?? []);
   const [subjectColors, setSubjectColors] = useState(savedSettings?.subjectColors ?? {});
   const [dimPast, setDimPast] = useState(savedSettings?.dimPast ?? false);
+  // Where the person's notes for each subject are, and whether the assistant may read them (see features/notes).
+  const [subjectNotes, setSubjectNotes] = useState(savedSettings?.subjectNotes ?? {});
+  const [notesAssistant, setNotesAssistant] = useState(savedSettings?.notesAssistant ?? { use: false, cloud: false });
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -20,9 +23,12 @@ export function useViewSettings(savedSettings) {
     setHiddenKinds(savedSettings?.hiddenKinds ?? []);
     setSubjectColors(savedSettings?.subjectColors ?? {});
     setDimPast(savedSettings?.dimPast ?? false);
+    setSubjectNotes(savedSettings?.subjectNotes ?? {});
+    setNotesAssistant(savedSettings?.notesAssistant ?? { use: false, cloud: false });
     setReady(true);
   }, [savedSettings]);
 
   return { viewMode, setViewMode, hideLectures, setHideLectures, showAll, setShowAll, alwaysShowWeekend, setAlwaysShowWeekend,
-    entryScope, setEntryScope, hiddenKinds, setHiddenKinds, subjectColors, setSubjectColors, dimPast, setDimPast, ready };
+    entryScope, setEntryScope, hiddenKinds, setHiddenKinds, subjectColors, setSubjectColors, dimPast, setDimPast,
+    subjectNotes, setSubjectNotes, notesAssistant, setNotesAssistant, ready };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Clock, MapPin, UserRound, CalendarPlus } from 'lucide-react';
+import { X, Clock, MapPin, UserRound, CalendarPlus, NotebookText } from 'lucide-react';
 import { splitTeacherDisplay } from '../logic/teacherDisplay';
 import { eventSubject } from './EventCard';
 import ClassPlanActions from '../../my-plan/ClassPlanActions';
@@ -89,6 +89,11 @@ export default function EventDetailsDialog({ ev, subjects, date, onClose, planAc
             ? <button key={teacher} type="button" className="event-details-browse" onClick={() => { onClose(); onBrowse({ teacher }); }}
               aria-label={`${teacher}: pokaż plan prowadzącego`}>{teacher}</button>
             : <span key={teacher}>{teacher}</span>) : 'Nie podano'}</dd></div>
+          {/* The person's own notes for this subject (set in Ustawienia → Notatki przedmiotów). */}
+          {subject.notes && <div><dt title="Notatki"><NotebookText size={17} aria-hidden="true"/><span className="sr-only">Notatki</span></dt>
+            <dd>{subject.notes.url
+              ? <a className="event-details-browse" href={subject.notes.url} target="_blank" rel="noopener noreferrer">Otwórz notatki</a>
+              : <span title="Asystent może je czytać w Twoim Odysseusie">Notatki w Odysseusie: {subject.notes.folder}</span>}</dd></div>}
         </dl>}
         {entryForm ? <section className="event-details-actions" aria-label={entryForm.type === 'edit' ? 'Edycja terminu' : 'Nowy termin na tych zajęciach'}>
           <h3 className="plan-item-form-title">{entryForm.type === 'edit' ? `Edycja: ${entryForm.item.title}` : 'Nowy termin'}</h3>

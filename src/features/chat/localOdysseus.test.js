@@ -75,3 +75,16 @@ test('a token not remembered lives in memory only; forgetting removes the stored
   setLocalToken('a','ody_memory');
   expect(isTokenRemembered('a')).toBe(false);
 });
+test('note links go only to an Odysseus that says it can read notes',async()=>{
+ personalRequest.mockImplementation(async(path)=>path==='ai-settings'?{settings}:{token:'wks1.synthetic.context'});
+ const notes={cloud:false,links:[{subject:'MUD',folder:'Sem3/MUD'}]};
+ for(const [capable,expected] of [[undefined,false],[false,false],[true,true]]){
+  fetch.mockReset();
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>({protocol:'wieik-schedule-native-v1',endpoints:[{id:'local',models:['local-model']}],...(capable===undefined?{}:{notes:capable})})});
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>({ok:true,output:'OK'})});
+  await sendScheduleAgentMessage({message:'Co było na MUD?',scheduleName:'TEST',sessionId:'s',notes});
+  const body=JSON.parse(fetch.mock.calls[1][1].body);
+  if(expected)expect(body).toEqual(expect.objectContaining({use_notes:true,notes_cloud:false,notes:notes.links}));
+  else expect(body).not.toHaveProperty('use_notes');
+ }
+});
