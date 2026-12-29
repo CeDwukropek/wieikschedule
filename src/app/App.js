@@ -7,6 +7,9 @@ import TermsPage from "./shell/TermsPage";
 import SearchSheet from "./shell/SearchSheet";
 import ChatDock from "./shell/ChatDock";
 import { usePage } from "./shell/usePage";
+import AbsencesPage from "../features/absences/AbsencesPage";
+import { useAbsences } from "../features/absences/useAbsences";
+import { absencesEnabled, atRisk, subjectKey as absenceKey, summarize } from "../features/absences/absencesLogic";
 import "./shell/shell.css";
 import { exportPlanPng, pngFileName } from "../features/schedule/export/ExportPngButton";
 import {
@@ -107,15 +110,32 @@ export default function App() {
   const itemsRange=useMemo(()=>itemsWindow(today),[today]);
   const planItems=usePlanItems({enabled:itemsOn,uid:user?.uid,faculties,window:itemsRange});
   const planReminders=usePlanReminders({enabled:itemsOn,uid:user?.uid});
+  // One's attendance and limits of absences (signed-in only).
+  const absOn=absencesEnabled();
+  const absences=useAbsences({enabled:absOn,uid:user?.uid,faculties});
   // Group changes, entries and one's own plan made on another device show up when the app is opened again.
-  const {refresh:refreshGroup}=group,{refresh:refreshItems}=planItems,{refresh:refreshPersonal}=personal;
+  const {refresh:refreshGroup}=group,{refresh:refreshItems}=planItems,{refresh:refreshPersonal}=personal,{refresh:refreshAbsences}=absences;
   useRefreshOnReturn(useCallback(()=>{
     if(groupOn)refreshGroup();
     if(itemsOn)refreshItems();
     if(personalEnabled&&user)refreshPersonal();
-  },[groupOn,itemsOn,personalEnabled,user,refreshGroup,refreshItems,refreshPersonal]));
+    if(absOn&&user)refreshAbsences();
+  },[groupOn,itemsOn,personalEnabled,user,refreshGroup,refreshItems,refreshPersonal,absOn,refreshAbsences]));
   // Every occurrence of the plan (lectures included, so an entry on a hidden lecture still shows).
   const planEvents=useMemo(()=>mergeEvents({...eventOptions,hideLectures:false,weekStart:null}),[eventOptions]);
+  // Subjects of one's plan (with the groups one attends) and their absences against one's limits.
+  const absenceSummary=useMemo(()=>{
+    if(!absOn)return [];
+    const bySubject=new Map();
+    for(const ev of planEvents){
+      if(!ev.title||ev.ghost)continue;
+      const faculty=facultyOf(ev,schedule.currentSchedule),key=absenceKey(faculty,ev.title);
+      if(!bySubject.has(key))bySubject.set(key,{faculty,subject:ev.title,groups:new Set()});
+      for(const groupName of ev.groups||[])bySubject.get(key).groups.add(groupName);
+    }
+    return summarize({marks:absences.marks,limits:absences.limits,groupLimits:absences.group_limits,
+      subjects:[...bySubject.values()].map(entry=>({...entry,groups:[...entry.groups]}))});
+  },[absOn,planEvents,schedule.currentSchedule,absences.marks,absences.limits,absences.group_limits]);
   const relevantItems=useMemo(()=>visibleItems(planItems.items,planEvents,{scheduleId:schedule.currentSchedule,showAll:view.showAll}),
     [planItems.items,planEvents,schedule.currentSchedule,view.showAll]);
   const items=useMemo(()=>filterItems(relevantItems,{scope:view.entryScope,hiddenKinds:view.hiddenKinds}),
@@ -358,6 +378,20 @@ export default function App() {
     setDraft({term:slotTerm(inWeek?todayIso:weekStart,start,start),faculty:schedule.currentSchedule});
   };
   const subjects=useMemo(()=>withSubjectColors(schedule.subjects,view.subjectColors),[schedule.subjects,view.subjectColors]);
+  const markByEvent=useMemo(()=>new Map(absences.marks.map(mark=>[String(mark.event_id),mark])),[absences.marks]);
+  const summaryByKey=useMemo(()=>new Map(absenceSummary.map(entry=>[entry.key,entry])),[absenceSummary]);
+  const attendance=absOn&&user&&absences.ready?{
+    markFor:id=>markByEvent.get(String(id))||null,
+    facultyOf:ev=>facultyOf(ev,schedule.currentSchedule),
+    summaryFor:(faculty,subject)=>summaryByKey.get(absenceKey(faculty,subject))||null,
+    onMark:async(ev,status)=>{
+      const previous=markByEvent.get(String(ev.event_id))?.status||null;
+      await absences.mark(ev.event_id,status);
+      setToast({message:status==='absent'?'Zapisano nieobecność.':status==='present'?'Zapisano obecność.':'Usunięto zaznaczenie.',
+        undo:async()=>{await absences.mark(ev.event_id,previous);}});
+    },
+    onOpenPage:()=>go('absences'),
+  }:undefined;
   const planSubjectNames=useMemo(()=>subjectNames(schedule.subjects,effectiveTable.schedule),[schedule.subjects,effectiveTable.schedule]);
   const calendarProps = {
     subjects,
@@ -370,6 +404,7 @@ export default function App() {
     itemActions,
     onCreateAt: itemActions?term=>setDraft({term,faculty:schedule.currentSchedule}):undefined,
     onBrowse: browseFrom,
+    attendance,
   };
   const termsOn=itemsOn&&planItems.available;
   // Another plan is only looked at: no private changes, entries or new terms there.
@@ -380,7 +415,7 @@ export default function App() {
 
   const chatEnabled=process.env.REACT_APP_ENABLE_AI_CHAT!=="false";
   // A section that is not available here (an old link) falls back to the plan.
-  const pages=['plan',...(termsOn?['terms']:[]),'settings'];
+  const pages=['plan',...(termsOn?['terms']:[]),...(absOn?['absences']:[]),'settings'];
   const shownPage=pages.includes(page)?page:'plan';
   useEffect(()=>{if(page!==shownPage)go(shownPage,'',{replace:true});},[page,shownPage,go]);
   const openSearch=useCallback(()=>{setWantDirectory(true);setSearchOpen(true);},[]);
@@ -409,6 +444,7 @@ export default function App() {
     <div className={`app-shell ${chatOpen?"is-chatting":""}`}>
       <AppNav page={shownPage} onGo={target=>go(target)} pages={pages} onSearch={openSearch} onAssistant={openAssistant}
         badges={{terms:{count:termSummary.overdue,tone:'alert',label:`Zaległe terminy: ${termSummary.overdue}`},
+          absences:{count:atRisk(absenceSummary).length,tone:'alert',label:`Przedmioty z wykorzystanym limitem: ${atRisk(absenceSummary).length}`},
           settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
       <main className="app-main">
       {shownPage==='plan'&&<>
@@ -504,6 +540,10 @@ export default function App() {
         onOpen={item=>setOpenItemId(item.id)} onState={onItemState} onShow={onItemState&&(id=>onItemState(id,{hidden:false}))}
         onAdd={itemActions?newDraft:undefined} error={planItems.error} onRetry={planItems.refresh}
         starosta={itemActions&&planItems.roles.length>0?{count:reviewCount,onOpen:()=>setStarostaOpen(true)}:undefined}/>}
+      {shownPage==='absences'&&<AbsencesPage summary={absenceSummary} ready={absences.ready} error={absences.error} onRetry={absences.refresh}
+        signedIn={Boolean(user)} onSaveLimit={absences.setLimit}
+        canSuggest={(faculty,groupName)=>canWriteGroup(planItems.roles,faculty,groupName)}
+        onUnmark={mark=>absences.mark(mark.event_id,null)}/>}
       {shownPage==='settings'&&<Suspense fallback={<p className="page-empty" role="status">Wczytywanie ustawień…</p>}><SettingsPage
         sub={sub}
         onSub={next=>go('settings',next)}

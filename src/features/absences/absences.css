@@ -1,0 +1,47 @@
+/* Attendance in the class details */
+.attendance { margin-top: 20px; border-top: 1px solid #404040; padding-top: 16px; display: grid; gap: 10px; }
+.attendance h3 { font-size: 13px; font-weight: 600; color: #a3a3a3; }
+.attendance-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.attendance-choices button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 10px; background: #262626; color: #e5e5e5; font-size: 14px; font-weight: 600; }
+.attendance-choices button[aria-pressed="true"] { background: #bef264; color: #1a2e05; }
+.attendance-choices button[data-absent][aria-pressed="true"] { background: #525252; color: #fff; box-shadow: inset 0 0 0 2px #a3a3a3; }
+.attendance-choices button:disabled { opacity: .6; cursor: wait; }
+.attendance-summary { font-size: 13px; color: #a3a3a3; }
+.attendance-summary strong { color: #f5f5f5; }
+.attendance-summary[data-level="at"] strong, .attendance-summary[data-level="over"] strong { color: #fdba74; }
+.attendance-link { color: #bef264; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Absences page */
+.absence-alert { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; background: #431407; color: #fed7aa; font-size: 14px; }
+.absence-list { display: grid; gap: 6px; }
+.absence-row { padding: 12px 14px; border-radius: 14px; background: #171717; }
+.absence-row[data-level="at"], .absence-row[data-level="over"] { box-shadow: inset 0 0 0 1px #9a3412; }
+.absence-row-top { display: flex; align-items: center; gap: 10px; }
+.absence-row-name { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; column-gap: 6px; text-align: left; }
+.absence-row-name:disabled { cursor: default; }
+.absence-row-name strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.absence-row-name small { grid-column: 1; font-size: 12px; color: #a3a3a3; }
+.absence-row[data-level="at"] small, .absence-row[data-level="over"] small, .absence-row[data-level="near"] small { color: #fdba74; }
+.absence-row-name svg { grid-column: 2; grid-row: 1 / 3; align-self: center; color: #a3a3a3; transition: transform 150ms ease; }
+.absence-row-name svg.is-rotated { transform: rotate(180deg); }
+.absence-count { flex: none; min-height: 36px; padding: 0 12px; border-radius: 10px; background: #262626; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.absence-row[data-level="at"] .absence-count, .absence-row[data-level="over"] .absence-count { background: #7c2d12; color: #ffedd5; }
+.absence-count:focus-visible, .absence-row-name:focus-visible { outline: 2px solid #bef264; outline-offset: 2px; }
+.absence-bar { height: 4px; margin-top: 10px; border-radius: 2px; background: #262626; overflow: hidden; }
+.absence-bar span { display: block; height: 100%; border-radius: inherit; background: #bef264; }
+.absence-row[data-level="near"] .absence-bar span { background: #fcd34d; }
+.absence-row[data-level="at"] .absence-bar span, .absence-row[data-level="over"] .absence-bar span { background: #f97316; }
+.absence-dates { display: grid; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #262626; font-size: 13px; color: #d4d4d4; }
+.absence-dates li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.absence-dates button { padding: 4px 8px; border-radius: 8px; color: #fca5a5; font-size: 12px; }
+.absence-rest { margin-top: 18px; }
+.absence-rest summary { margin: 0 4px 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: #a3a3a3; cursor: pointer; }
+
+/* Limit sheet */
+.limit-sheet-eyebrow { font-size: 12px; color: #a3a3a3; }
+.limit-stepper { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 12px 0; }
+.limit-stepper output { min-width: 56px; text-align: center; font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.limit-suggestion { padding: 10px 12px; border-radius: 12px; background: #0b1b30; color: #bfdbfe; font-size: 14px; }
+.limit-suggestion button { color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.limit-suggestion-done { color: #93c5fd; }
+.limit-group { display: grid; gap: 8px; margin-top: 6px; padding-top: 12px; border-top: 1px solid #262626; font-size: 13px; color: #a3a3a3; }
