@@ -126,13 +126,10 @@ export default function AiSettings({calendar,onStatus}){
       </>:<p className="text-xs text-neutral-400">{state.local_model?`Zapisany model: ${state.local_model}. Połącz się, aby go zmienić.`:'Połącz się, aby wybrać model.'}</p>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy} checked={state.local_memory||false} onChange={event=>choose({local_memory:event.target.checked})}/>Używaj pamięci i dokumentów mojego konta Odysseusa</label>
       {message('model')}
-      <details className="text-xs text-neutral-400">
-        <summary className="cursor-pointer">Prywatność i koszty</summary>
-        <div className="mt-2 space-y-2">
+      <div className="text-xs text-neutral-400 space-y-2">
           <p>Własny Odysseus musi mieć włączoną integrację planu. Agent korzysta z narzędzi planu zajęć; klucze dostawców nie trafiają do tej aplikacji.</p>
           <p>Dostępność modelu zależy też od uprawnień i limitów konta API dostawcy wybranego w Odysseusie.</p>
-        </div>
-      </details>
+      </div>
     </div>
     {calendar&&<div className={step}>
       <p className="text-xs font-medium text-gray-300">3. Kalendarz</p>

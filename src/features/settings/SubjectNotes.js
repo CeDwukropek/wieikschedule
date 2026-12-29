@@ -38,10 +38,10 @@ export default function SubjectNotes({ names, chosen = {}, onChoose, assistant, 
         : "Asystent czyta notatki tylko do odczytu i nigdy ich nie zmienia."}</p>
     </div>}
     {names.length
-      ? <details className="subject-colors" open={set === 0 || undefined}>
-        <summary>Przedmioty{set ? ` (ustawione: ${set})` : ""}</summary>
+      ? <div className="subject-colors">
+        <h3 className="settings-group-title">Przedmioty{set ? ` · ustawione: ${set}` : ""}</h3>
         <ul>{names.map(name => <NoteField key={name} name={name} saved={chosen[name]} onSave={onChoose} />)}</ul>
-      </details>
+      </div>
       : <p className="text-xs text-neutral-400">Wybierz plan, aby przypisać notatki do przedmiotów.</p>}
   </div>;
 }
