@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import WeekView from '../schedule/components/WeekView';
-import UpcomingPanel from './UpcomingPanel';
+import TermsPage from '../../app/shell/TermsPage';
 import { placeItems } from './planItemLogic';
 
 const monday = new Date(2026, 9, 19);
@@ -24,6 +24,10 @@ test('a class shows its entries; its details keep the dialog open while progress
   const onItemState = jest.fn().mockResolvedValue();
   const quiz = entry('1', { details: 'Rozdziały 1–3' });
   const { rerender } = render(view([quiz], { onItemState }));
+  // The class with a kolokwium is framed with a band naming the kind; its day says so too.
+  expect(screen.getByRole('button', { name: /Modelowanie.*Kolokwium/ })).toHaveAttribute('data-term');
+  expect(screen.getByRole('button', { name: /Modelowanie.*Kolokwium/ })).toHaveTextContent('Kol.');
+  expect(screen.getByLabelText('Terminy na zajęciach: Kolokwium')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Modelowanie.*Kolokwium: Kolokwium 1.*Pokaż szczegóły/ }));
   const entries = within(screen.getByRole('dialog')).getByRole('region', { name: 'Terminy na tych zajęciach' });
   expect(entries).toHaveTextContent('Rozdziały 1–3');
@@ -78,11 +82,11 @@ test('the events layer keeps spanning the whole day when the strip row comes and
 test('entries hidden by the person can be shown again from the upcoming panel', async () => {
   const onShow = jest.fn().mockResolvedValue();
   const hidden = entry('hidden', { my_state: { hidden: true, progress: 'todo' }, title: 'Wejściówka 2' });
-  const { rerender } = render(<UpcomingPanel items={[]} hidden={[hidden]} today={monday} onClose={() => {}} onOpen={() => {}} onShow={onShow}/>);
+  const { rerender } = render(<TermsPage items={[]} hidden={[hidden]} today={monday} onOpen={() => {}} onShow={onShow}/>);
   fireEvent.click(screen.getByText('Ukryte u mnie (1)'));
   fireEvent.click(screen.getByRole('button', { name: 'Pokaż znowu: Wejściówka 2' }));
   await waitFor(() => expect(onShow).toHaveBeenCalledWith('hidden'));
   // Guests hide nothing, so they get no such section.
-  rerender(<UpcomingPanel items={[]} hidden={[hidden]} today={monday} onClose={() => {}} onOpen={() => {}}/>);
+  rerender(<TermsPage items={[]} hidden={[hidden]} today={monday} onOpen={() => {}}/>);
   expect(screen.queryByText(/Ukryte u mnie/)).not.toBeInTheDocument();
 });

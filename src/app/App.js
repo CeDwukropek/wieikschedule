@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WeekView from "../features/schedule/components/WeekView";
 import DayView from "../features/schedule/components/DayView";
-import FloatingMenu from "./navigation/FloatingMenu";
-import FAQ from "./FAQ";
+import AppNav from "./shell/AppNav";
+import PlanHeader from "./shell/PlanHeader";
+import TermsPage from "./shell/TermsPage";
+import SearchSheet from "./shell/SearchSheet";
+import ChatDock from "./shell/ChatDock";
+import { usePage } from "./shell/usePage";
+import "./shell/shell.css";
+import { exportPlanPng, pngFileName } from "../features/schedule/export/ExportPngButton";
 import {
   useSettings,
   usePersistSettings,
@@ -27,7 +33,6 @@ import {getWeekStart,parseDaySelection,toIsoDate} from '../utils/date';
 import {usePlanItems} from '../features/plan-items/usePlanItems';
 import {busyWeekendDays,filterItems,isDayOff,itemsWindow,placeItems,planItemsEnabled,upcomingItems,visibleItems,weekendWeeks} from '../features/plan-items/planItemLogic';
 import PlanItemDialog from '../features/plan-items/PlanItemDialog';
-import UpcomingPanel from '../features/plan-items/UpcomingPanel';
 import StarostaPanel from '../features/plan-items/StarostaPanel';
 import {planItemsRequest} from '../features/plan-items/planItemsApi';
 import {canWriteGroup,classGroup,facultyOf,makeupItem,slotTerm,subjectsOf,termsLabel,withRevisions} from '../features/plan-items/planItemEditing';
@@ -40,14 +45,20 @@ import {BROWSE_MODES,browseFromSearch,browseSearch,browseTimetable,cleanRoom,roo
 import {useBrowse} from '../features/browse/useBrowse';
 import FreeRoomsView from '../features/browse/FreeRoomsView';
 const NO_EVENTS=[];
+// Settings are opened rarely: their code loads with the page.
+const SettingsPage=lazy(()=>import('../features/settings/SettingsPage'));
 
 const WORKDAYS=[0,1,2,3,4],WHOLE_WEEK=[0,1,2,3,4,5,6];
 
-const SHOW_BRAND=false;
 
 export default function App() {
   const exportRef = useRef(null);
-  const [open, setOpen] = useState(false);
+  const {page,sub,go}=usePage();
+  const [searchOpen,setSearchOpen]=useState(false);
+  const [chatOpen,setChatOpen]=useState(false);
+  const closeChat=useCallback(()=>setChatOpen(false),[]);
+  // "Eksport PNG" in the settings: the plan is shown first, then saved as a picture.
+  const [pngPending,setPngPending]=useState(false);
   const { user } = useFirebaseAuth();
   const guestId = useGuestId();
   const { savedSettings, isLoading: settingsLoading } = useSettings();
@@ -125,7 +136,6 @@ export default function App() {
   const busyWeekend=useMemo(()=>busyWeekendDays(planEvents,placedItems),[planEvents,placedItems]);
   const busyDay=useCallback(date=>busyWeekend.has(date),[busyWeekend]);
   const [openItemId,setOpenItemId]=useState(null);
-  const [upcomingOpen,setUpcomingOpen]=useState(false);
   const [starostaOpen,setStarostaOpen]=useState(false);
   const openItem=planItems.items.find(item=>item.id===openItemId&&!item.my_state?.hidden);
   const onItemState=user&&itemsOn?planItems.setItemState:undefined;
@@ -258,7 +268,12 @@ export default function App() {
   const weekDays=useMemo(()=>showWeekend(navigation.viewedWeekStart)||weekPlaced.events.some(ev=>ev.day>=5&&!isDayOff(ev))
     ||Object.keys(weekPlaced.strip).some(day=>Number(day)>=5)?WHOLE_WEEK:WORKDAYS,[showWeekend,navigation.viewedWeekStart,weekPlaced]);
   const reviewCount=useMemo(()=>reviewItems(planItems.items).length,[planItems.items]);
-  const upcomingCount=useMemo(()=>{const {upcoming,overdue}=upcomingItems(items,today);return upcoming.length+overdue.length;},[items,today]);
+  // The next term not done yet (shown above the plan) and the missed ones (a badge on "Terminy").
+  const termSummary=useMemo(()=>{
+    const {upcoming,overdue}=upcomingItems(items,today);
+    const open=upcoming.filter(item=>item.my_state?.progress!=='done');
+    return {next:open[0]||null,more:Math.max(0,open.length-1),overdue:overdue.length};
+  },[items,today]);
 
   usePersistSettings(
     {
@@ -356,110 +371,65 @@ export default function App() {
     onCreateAt: itemActions?term=>setDraft({term,faculty:schedule.currentSchedule}):undefined,
     onBrowse: browseFrom,
   };
-  const dockActions=itemsOn&&planItems.available?{
-    upcoming:{count:upcomingCount,onOpen:()=>setUpcomingOpen(true)},
-    starosta:itemActions&&planItems.roles.length>0?{count:reviewCount,onOpen:()=>setStarostaOpen(true)}:undefined,
-    add:itemActions?{onOpen:newDraft}:undefined,
-  }:undefined;
+  const termsOn=itemsOn&&planItems.available;
   // Another plan is only looked at: no private changes, entries or new terms there.
   const browseProps={subjects:browsedSubjects,dimPast:view.dimPast,ref:exportRef,onBrowse:browseFrom,
     events:browsed?.schedule||[]};
   const browseDays=view.alwaysShowWeekend||browseProps.events.some(ev=>ev.day>=5)?WHOLE_WEEK:WORKDAYS;
   const shownEvent=shownItem&&dialogEventFromItem(shownItem);
 
+  const chatEnabled=process.env.REACT_APP_ENABLE_AI_CHAT!=="false";
+  // A section that is not available here (an old link) falls back to the plan.
+  const pages=['plan',...(termsOn?['terms']:[]),'settings'];
+  const shownPage=pages.includes(page)?page:'plan';
+  useEffect(()=>{if(page!==shownPage)go(shownPage,'',{replace:true});},[page,shownPage,go]);
+  const openSearch=useCallback(()=>{setWantDirectory(true);setSearchOpen(true);},[]);
+  const openAssistant=chatEnabled?()=>setChatOpen(true):undefined;
+  const exportPng=()=>{setPngPending(true);go('plan');};
+  useEffect(()=>{
+    if(!pngPending||shownPage!=='plan')return undefined;
+    const frame=requestAnimationFrame(()=>{
+      setPngPending(false);
+      exportPlanPng(exportRef.current,pngFileName({viewMode:view.viewMode,viewedWeekRange:navigation.weekNavigation.viewedWeekRange,
+        selection:navigation.daySelection.selection,combinedOptions:navigation.daySelection.options})).catch(()=>{});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[pngPending,shownPage,view.viewMode,navigation.weekNavigation.viewedWeekRange,navigation.daySelection]);
+  const groupsLabel=[schedule.currentSchedule,schedule.activeGroupSetName].filter(Boolean).join(' · ');
+  const refreshAll=async()=>{
+    await schedule.handleRefreshSchedule();
+    myPlan.refresh();
+    personal.refresh();
+    group.refresh();
+    planItems.refresh();
+  };
+  const myPlanEntry=user&&personalEnabled&&personal.ready?{count:personal.items.length,proposals:proposals.length,onOpen:()=>setPlanOpen(true)}:undefined;
+
   return (
-    <div className={`min-h-screen bg-black text-white px-2 pt-2 sm:px-4 sm:pt-4 lg:px-6 lg:pt-6 ${dockActions?'pb-[calc(200px+env(safe-area-inset-bottom))]':'pb-[calc(140px+env(safe-area-inset-bottom))]'}`}>
-      <FloatingMenu
-        panelState={{ open, setOpen }}
-        viewState={{...view,subjectNames:planSubjectNames,entriesOn:itemsOn,onRedeemInvite:user&&itemsOn?redeemInvite:undefined,
-          // "Mój plan" (one's private changes) opens from the settings.
-          myPlan:user&&personalEnabled&&personal.ready?{count:personal.items.length,proposals:proposals.length,onOpen:()=>setPlanOpen(true)}:undefined,
-          entryReminders:planReminders.reminders?{reminders:planReminders.reminders,custom:planReminders.custom,onSave:planReminders.save}:undefined}}
+    <div className={`app-shell ${chatOpen?"is-chatting":""}`}>
+      <AppNav page={shownPage} onGo={target=>go(target)} pages={pages} onSearch={openSearch} onAssistant={openAssistant}
+        badges={{terms:{count:termSummary.overdue,tone:'alert',label:`Zaległe terminy: ${termSummary.overdue}`},
+          settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
+      <main className="app-main">
+      {shownPage==='plan'&&<>
+      <PlanHeader
+        title={browsing?(browse.mode==='free'?'Wolne sale':browse.label||BROWSE_MODES[browse.mode]):'Plan zajęć'}
+        subtitle={browsing?null:groupsLabel}
+        onSubtitle={()=>go('settings','plan')}
+        viewMode={view.viewMode}
+        onViewMode={view.setViewMode}
         weekNavigation={navigation.weekNavigation}
         weekSelection={navigation.weekSelection}
         dayNavigation={navigation.dayNavigation}
         daySelection={navigation.daySelection}
-        groupState={{
-          studentGroups: schedule.studentGroups,
-          groupConfigs: schedule.groupConfigs,
-          handleGroupChange: schedule.handleGroupChange,
-        }}
-        scheduleState={{
-          timetableOptions: schedule.timetableOptions,
-          timetableOptionsMessage: schedule.timetableOptionsMessage,
-          timetableDataSourceLabel: schedule.timetableDataSourceLabel,
-          currentSchedule: schedule.currentSchedule,
-          schedule: effectiveTable.schedule,
-          isScheduleLoading: schedule.isScheduleLoading,
-          isScheduleRefreshing: schedule.isScheduleRefreshing,
-          onRefreshSchedule: async () => {
-            await schedule.handleRefreshSchedule();
-            myPlan.refresh();
-            personal.refresh();
-            group.refresh();
-            planItems.refresh();
-          },
-          activeGroupSetId: schedule.activeGroupSetId,
-          activeGroupSetName: schedule.activeGroupSetName,
-          groupSetOptions: schedule.groupSetOptions,
-          onGroupSetChange: schedule.handleGroupSetChange,
-          onCreateGroupSet: schedule.handleCreateGroupSet,
-          onRenameActiveGroupSet: schedule.handleRenameActiveGroupSet,
-          onDeleteActiveGroupSet: schedule.handleDeleteActiveGroupSet,
-          externalSelections: schedule.activeExternalSelections,
-          loadedTimetables: tables,
-          onAddExternalSelection: schedule.handleAddExternalSelection,
-          onUpdateExternalSelection: schedule.handleUpdateExternalSelection,
-          onRemoveExternalSelection: schedule.handleRemoveExternalSelection,
-          onScheduleChange: schedule.handleScheduleChange,
-        }}
-        exportState={{ exportRef, addedEvents, personalReady:personal.ready, planItems:items, reminders:planReminders.reminders }}
-        actionsState={dockActions}
-        browseState={{browse,onBrowse:setBrowse,directory:browseData.directory,directoryError:browseData.directoryError,
-          currentPlan:schedule.currentSchedule,onWantDirectory:()=>setWantDirectory(true)}}
-        chatState={{
-          enabled: process.env.REACT_APP_ENABLE_AI_CHAT !== "false",
-          scheduleName: schedule.currentSchedule,
-          selectedGroups: schedule.studentGroups,
-          externalSelections: schedule.activeExternalSelections.map(item=>({
-            faculty:item.scheduleId,groups:{[item.groupType]:item.groupValue},
-            subject:item.subjectKey?tables[item.scheduleId]?.subjects?.[item.subjectKey]?.name:null,
-          })),
-          onMyPlanChanged: myPlan.refresh,
-          onOptimisticAdd: myPlan.optimisticAdd,
-          onOptimisticAddConfirmed: myPlan.confirmAdd,
-          onOptimisticAddFailed: myPlan.rollbackAdd,
-          // Agent previews are stored server-side; reload so they survive a page refresh.
-          onProposal: personal.refresh,
-          // Kolokwia and deadlines from the agent: saved only from its preview, exactly as prepared.
-          entriesEnabled: Boolean(user&&itemsOn),
-          onDrafts: setDrafts,
-          // Changes for the whole group prepared by the agent (admin: any plan and group), saved like a change by hand.
-          onConfirmGroupChanges: groupOn&&user?async proposal=>applyGroupChange(proposal.changes,
-            proposal.changes.length===1?'Zapisano zmianę dla grupy.':`Zapisano zmiany dla grupy (${proposal.changes.length}).`,proposal):undefined,
-          onConfirmEntries: async body=>{
-            const data=await planItemsRequest('confirm-agent',{method:'POST',body});
-            planItems.refresh();
-            return data;
-          },
-        }}
+        onSearch={openSearch}
+        onAssistant={openAssistant}
+        nextTerm={!browsing&&termsOn&&termSummary.next?{item:termSummary.next,more:termSummary.more,onOpen:()=>go('terms')}:null}
+        today={today}
       />
-      {/* The logo and name are hidden for now; kept for later. */}
-      {SHOW_BRAND&&<div className="inline-flex gap-2">
-        <img
-          src="/PK_SYGNET_BIALY.png"
-          alt="Logo firmy"
-          className="mb-4 w-14"
-        />
-        <div>
-          <p className="text-2xl font-black ">PK</p>
-          <p>Schedule App</p>
-        </div>
-      </div>}
-      {/* Upcoming entries, the starosta panel and new entries are in the dock's second row. */}
       {itemsOn&&planItems.error&&<section className="mb-2 text-sm"><p role="alert">Kolokwia i terminy są chwilowo niedostępne. ({planItems.error}){' '}
         <button onClick={planItems.refresh} className="underline">Spróbuj ponownie</button></p></section>}
-      {user&&personalEnabled&&<section className="mb-4 text-sm">
+      {user&&personalEnabled&&<section className="mb-4 text-sm empty:hidden">
         {!personal.ready&&!personal.error&&<p role="status">Sprawdzanie prywatnych zmian…</p>}
         {/* The university plan stays visible; only private changes, edits and ICS export wait for the API. */}
         {!personal.ready&&personal.error&&<p role="alert">
@@ -483,7 +453,10 @@ export default function App() {
           <input type="checkbox" checked={!browse.plan} onChange={event=>setBrowse({...browse,plan:event.target.checked?null:schedule.currentSchedule||browse.plan})}/>
           Wszystkie plany
         </label>}
-        <button type="button" onClick={()=>setBrowse({mode:'mine'})}>Wróć do mojego planu</button>
+        <span className="browse-banner-actions">
+          <button type="button" onClick={openSearch}>Zmień</button>
+          <button type="button" className="is-primary" onClick={()=>setBrowse({mode:'mine'})} aria-label="Wróć do mojego planu">Mój plan</button>
+        </span>
         {kindChips&&<div className="browse-kinds" role="group" aria-label="Rodzaj zajęć">
           <span>Rodzaj:</span>
           <button type="button" aria-pressed={!chosenKinds.length} onClick={()=>setBrowse({...browse,kinds:[]})}>Wszystkie</button>
@@ -526,22 +499,114 @@ export default function App() {
           selection={navigation.daySelection.selection}
         />
       )}
+      </>}
+      {shownPage==='terms'&&<TermsPage items={items} hidden={hiddenItems} today={today} available={termsOn}
+        onOpen={item=>setOpenItemId(item.id)} onState={onItemState} onShow={onItemState&&(id=>onItemState(id,{hidden:false}))}
+        onAdd={itemActions?newDraft:undefined} error={planItems.error} onRetry={planItems.refresh}
+        starosta={itemActions&&planItems.roles.length>0?{count:reviewCount,onOpen:()=>setStarostaOpen(true)}:undefined}/>}
+      {shownPage==='settings'&&<Suspense fallback={<p className="page-empty" role="status">Wczytywanie ustawień…</p>}><SettingsPage
+        sub={sub}
+        onSub={next=>go('settings',next)}
+        onRefresh={refreshAll}
+        scheduleState={{
+          timetableOptions: schedule.timetableOptions,
+          timetableOptionsMessage: schedule.timetableOptionsMessage,
+          timetableDataSourceLabel: schedule.timetableDataSourceLabel,
+          currentSchedule: schedule.currentSchedule,
+          onScheduleChange: schedule.handleScheduleChange,
+          isScheduleLoading: schedule.isScheduleLoading,
+          isScheduleRefreshing: schedule.isScheduleRefreshing,
+        }}
+        groupSetState={{
+          activeGroupSetId: schedule.activeGroupSetId,
+          activeGroupSetName: schedule.activeGroupSetName,
+          groupSetOptions: schedule.groupSetOptions,
+          onGroupSetChange: schedule.handleGroupSetChange,
+          onCreateGroupSet: schedule.handleCreateGroupSet,
+          onRenameActiveGroupSet: schedule.handleRenameActiveGroupSet,
+          onDeleteActiveGroupSet: schedule.handleDeleteActiveGroupSet,
+          externalSelections: schedule.activeExternalSelections,
+          loadedTimetables: tables,
+          onAddExternalSelection: schedule.handleAddExternalSelection,
+          onUpdateExternalSelection: schedule.handleUpdateExternalSelection,
+          onRemoveExternalSelection: schedule.handleRemoveExternalSelection,
+        }}
+        viewState={{
+          hideLectures: view.hideLectures,
+          onToggleHideLectures: ()=>view.setHideLectures(prev=>!prev),
+          showAll: view.showAll,
+          onToggleShowAll: ()=>view.setShowAll(prev=>!prev),
+          alwaysShowWeekend: view.alwaysShowWeekend,
+          onToggleAlwaysShowWeekend: view.setAlwaysShowWeekend&&(()=>view.setAlwaysShowWeekend(prev=>!prev)),
+          dimPast: view.dimPast,
+          onToggleDimPast: view.setDimPast&&(()=>view.setDimPast(prev=>!prev)),
+          subjectColors: view.setSubjectColors?{
+            names: planSubjectNames||[],
+            chosen: view.subjectColors||{},
+            onChoose: (name,color)=>view.setSubjectColors(prev=>{
+              const {[name]:_previous,...rest}=prev||{};
+              return color?{...rest,[name]:color}:rest;
+            }),
+          }:undefined,
+          entryFilter: itemsOn?{
+            scope: view.entryScope,
+            hiddenKinds: view.hiddenKinds,
+            onScope: view.setEntryScope,
+            onToggleKind: kind=>view.setHiddenKinds(prev=>prev.includes(kind)?prev.filter(value=>value!==kind):[...prev,kind]),
+          }:undefined,
+          onRedeemInvite: user&&itemsOn?redeemInvite:undefined,
+          entryReminders: planReminders.reminders?{reminders:planReminders.reminders,custom:planReminders.custom,onSave:planReminders.save}:undefined,
+          myPlan: myPlanEntry,
+        }}
+        filterState={{
+          schedule: effectiveTable.schedule,
+          studentGroups: schedule.studentGroups,
+          groupConfigs: schedule.groupConfigs,
+          onGroupChange: schedule.handleGroupChange,
+        }}
+        exportState={{ addedEvents, personalReady:personal.ready, planItems:items, reminders:planReminders.reminders, onExportPng:exportPng }}
+      /></Suspense>}
+      </main>
+      {chatEnabled&&<ChatDock open={chatOpen} onClose={closeChat} chatState={{
+          scheduleName: schedule.currentSchedule,
+          selectedGroups: schedule.studentGroups,
+          externalSelections: schedule.activeExternalSelections.map(item=>({
+            faculty:item.scheduleId,groups:{[item.groupType]:item.groupValue},
+            subject:item.subjectKey?tables[item.scheduleId]?.subjects?.[item.subjectKey]?.name:null,
+          })),
+          onMyPlanChanged: myPlan.refresh,
+          onOptimisticAdd: myPlan.optimisticAdd,
+          onOptimisticAddConfirmed: myPlan.confirmAdd,
+          onOptimisticAddFailed: myPlan.rollbackAdd,
+          // Agent previews are stored server-side; reload so they survive a page refresh.
+          onProposal: personal.refresh,
+          // Kolokwia and deadlines from the agent: saved only from its preview, exactly as prepared.
+          entriesEnabled: Boolean(user&&itemsOn),
+          onDrafts: setDrafts,
+          // Changes for the whole group prepared by the agent (admin: any plan and group), saved like a change by hand.
+          onConfirmGroupChanges: groupOn&&user?async proposal=>applyGroupChange(proposal.changes,
+            proposal.changes.length===1?'Zapisano zmianę dla grupy.':`Zapisano zmiany dla grupy (${proposal.changes.length}).`,proposal):undefined,
+          onConfirmEntries: async body=>{
+            const data=await planItemsRequest('confirm-agent',{method:'POST',body});
+            planItems.refresh();
+            return data;
+          },
+        }}/>}
+      <SearchSheet open={searchOpen} onClose={()=>setSearchOpen(false)} browse={browse}
+        onBrowse={next=>{setBrowse(next);go('plan');}} directory={browseData.directory} directoryError={browseData.directoryError}
+        currentPlan={schedule.currentSchedule}/>
       {planOpen&&planActions&&<MyPlanPanel items={personal.items} proposals={proposals} today={todayIso} onClose={()=>setPlanOpen(false)}
         onApply={applyChange} onRemoveAdded={removeAddedEvent} onConfirmProposal={confirmProposal}
         onDismissProposal={personal.rejectProposal}
         onShow={item=>{setPlanOpen(false);setShownItem(item);}}/>}
       {shownEvent&&planActions&&<EventDetailsDialog ev={shownEvent} subjects={subjects} date={parseDate((shownItem.current||shownItem.original).date)}
         onClose={()=>setShownItem(null)} planActions={planActions}/>}
-      {upcomingOpen&&<UpcomingPanel items={items} hidden={hiddenItems} today={today} onClose={()=>setUpcomingOpen(false)}
-        onShow={onItemState&&(id=>onItemState(id,{hidden:false}))}
-        onOpen={item=>{setUpcomingOpen(false);setOpenItemId(item.id);}}/>}
       {openItem&&<PlanItemDialog key={openItem.id} item={openItem} onClose={()=>setOpenItemId(null)} onState={onItemState} actions={itemActions}/>}
       {draft&&itemActions&&<PlanItemDialog draft={draft} onClose={()=>setDraft(null)} actions={itemActions}/>}
       {starostaOpen&&itemActions&&<StarostaPanel roles={planItems.roles} items={planItems.items} scheduleId={schedule.currentSchedule}
         timetableOptions={schedule.timetableOptions} groupsFor={groupsFor} onChanged={planItems.refresh} onClose={()=>setStarostaOpen(false)}
         onOpenItem={item=>{setStarostaOpen(false);setOpenItemId(item.id);}}/>}
       <UndoToast toast={toast} onDismiss={dismissToast}/>
-      <FAQ />
     </div>
   );
 }

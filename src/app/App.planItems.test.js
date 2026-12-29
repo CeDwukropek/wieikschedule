@@ -58,14 +58,16 @@ test("a guest sees the group's entries, a Sunday entry opens the weekend and det
   expect(dialog).toHaveTextContent("Grupa Lk1");
   expect(within(dialog).queryByRole("button", { name: "Gotowe" })).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Zamknij szczegóły terminu" }));
-  fireEvent.click(screen.getByRole("button", { name: /Nadchodzące terminy/ }));
-  expect(screen.getByRole("dialog", { name: "Nadchodzące terminy" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: "Terminy" }));
+  expect(screen.getByRole("heading", { name: "Terminy", level: 1 })).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/terminy");
+  window.history.replaceState(null, "", "/");
 });
 
 test("without the flag no entries are requested and the week stays at five days", () => {
   global.fetch = jest.fn();
   render(<App />);
   expect(global.fetch).not.toHaveBeenCalled();
-  expect(screen.queryByRole("button", { name: /Nadchodzące terminy/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Terminy" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("Plan od poniedziałku do piątku, od 7:00 do 22:00")).toBeInTheDocument();
 });
