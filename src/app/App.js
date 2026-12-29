@@ -2,11 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import WeekView from "../features/schedule/components/WeekView";
 import DayView from "../features/schedule/components/DayView";
 import AppNav from "./shell/AppNav";
-import PlanHeader from "./shell/PlanHeader";
+import PlanHeader, { PlanDateBar } from "./shell/PlanHeader";
 import TermsPage from "./shell/TermsPage";
 import SearchSheet from "./shell/SearchSheet";
 import ChatDock from "./shell/ChatDock";
 import { usePage } from "./shell/usePage";
+import { useSwipeNavigation } from "./shell/useSwipeNavigation";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import AbsencesPage from "../features/absences/AbsencesPage";
 import MakeupPanel from "../features/absences/MakeupPanel";
 import { makeupSlots } from "../features/absences/makeupLogic";
@@ -468,6 +470,15 @@ export default function App() {
     });
     return ()=>cancelAnimationFrame(frame);
   },[pngPending,shownPage,view.viewMode,navigation.weekNavigation.viewedWeekRange,navigation.daySelection]);
+  // Phones get the week/day arrows in a bar above the tabs (trial, 29.12); wide screens keep them in the header.
+  const phone=useMediaQuery('(max-width: 1023px)');
+  // Swiping the plan sideways changes the week (or the day): the arrows are at the top, out of the thumb's reach.
+  const weekMode=view.viewMode==='week';
+  const swipeRef=useSwipeNavigation({enabled:shownPage==='plan'&&browse.mode!=='free',
+    onPrev:weekMode?navigation.weekNavigation.onPrevWeek:navigation.dayNavigation.onPrevDay,
+    onNext:weekMode?navigation.weekNavigation.onNextWeek:navigation.dayNavigation.onNextDay,
+    canPrev:weekMode?navigation.weekNavigation.canGoPrevWeek:navigation.dayNavigation.canGoPrevDay,
+    canNext:weekMode?navigation.weekNavigation.canGoNextWeek:navigation.dayNavigation.canGoNextDay});
   const groupsLabel=[schedule.currentSchedule,schedule.activeGroupSetName].filter(Boolean).join(' · ');
   const refreshAll=async()=>{
     await schedule.handleRefreshSchedule();
@@ -484,7 +495,7 @@ export default function App() {
         badges={{terms:{count:termSummary.overdue,tone:'alert',label:`Zaległe terminy: ${termSummary.overdue}`},
           absences:{count:atRisk(absenceSummary).length,tone:'alert',label:`Przedmioty z wykorzystanym limitem: ${atRisk(absenceSummary).length}`},
           settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
-      <main className={`app-main ${makeup&&shownPage==='plan'?'is-makeup':''}`}>
+      <main className={`app-main ${makeup&&shownPage==='plan'?'is-makeup':''} ${phone&&shownPage==='plan'?'has-date-bar':''}`}>
       {shownPage==='plan'&&<>
       <PlanHeader
         title={browsing?(browse.mode==='free'?'Wolne sale':browse.label||BROWSE_MODES[browse.mode]):'Plan zajęć'}
@@ -500,6 +511,7 @@ export default function App() {
         onAssistant={openAssistant}
         nextTerm={!browsing&&termsOn&&termSummary.next?{item:termSummary.next,more:termSummary.more,onOpen:()=>go('terms')}:null}
         today={today}
+        dateBar={phone}
       />
       {itemsOn&&planItems.error&&<section className="mb-2 text-sm"><p role="alert">Kolokwia i terminy są chwilowo niedostępne. ({planItems.error}){' '}
         <button onClick={planItems.refresh} className="underline">Spróbuj ponownie</button></p></section>}
@@ -543,6 +555,7 @@ export default function App() {
         {browsed&&browseData.loading&&<p role="status">Wczytywanie zajęć wszystkich planów…</p>}
         {browsed&&browseData.error&&<p role="alert">{browseData.error} <button type="button" className="underline" onClick={browseData.retry}>Spróbuj ponownie</button></p>}
       </section>}
+      <div ref={swipeRef} className="plan-swipe">
       {browse.mode==='free'?(
         <FreeRoomsView key={toIsoDate(view.viewMode==='week'?navigation.viewedWeekStart:navigation.selectedDayWeekStart)}
           rows={browseData.rows} rooms={browseData.directory?.rooms} loading={browseData.loading} error={browseData.error} onRetry={browseData.retry}
@@ -573,7 +586,10 @@ export default function App() {
           selection={navigation.daySelection.selection}
         />
       )}
+      </div>
       </>}
+      {phone&&shownPage==='plan'&&browse.mode!=='free'&&!makeup&&<PlanDateBar viewMode={view.viewMode}
+        weekNavigation={navigation.weekNavigation} dayNavigation={navigation.dayNavigation}/>}
       {makeup&&shownPage==='plan'&&!browsing&&<MakeupPanel missed={makeup.ev} date={makeup.date} slots={slots} selected={makeupPick}
         viewedWeekStart={navigation.viewedWeekStart}
         onShowWeek={weekStart=>navigation.weekSelection.onChange?.(Math.round((weekStart-getWeekStart(today))/(7*24*60*60*1000)))}

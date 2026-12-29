@@ -200,7 +200,7 @@ button.plan-header-subtitle:hover { color: #fff; }
 .chat-dock:not(.is-open) { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); }
 @media (min-width: 1024px) { .chat-dock { left: calc(50% + 110px); } }
 /* On phones the open assistant takes the bottom of the screen in place of the tab bar. */
-@media (max-width: 1023px) { .app-shell.is-chatting .app-nav { visibility: hidden; } }
+@media (max-width: 1023px) { .app-shell.is-chatting .app-nav, .app-shell.is-chatting .plan-date-bar { visibility: hidden; } }
 /* Looking at another plan (a room, an instructor, a subject, free rooms): a blue banner with the way back. */
 .app-main .browse-banner { padding: 10px 12px; border-radius: 14px; background: #0b1b30; border: 1px solid #1e3a5f; }
 .browse-banner-actions { display: inline-flex; gap: 6px; }
@@ -208,3 +208,28 @@ button.plan-header-subtitle:hover { color: #fff; }
 .browse-banner-actions button:hover { background: #1e3f66; }
 .browse-banner-actions button.is-primary { background: #3b82f6; color: #fff; }
 .browse-banner-actions button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+/* The plan takes vertical scrolling from the browser and sideways swipes for itself (week or day). */
+.plan-swipe { touch-action: pan-y; }
+
+/* Phone date bar (trial 29.12): previous / next week or day above the tabs; the header keeps only the layout. */
+.plan-header-layout-top { flex: none; }
+.plan-header-layout-top .segmented button { padding: 6px 9px; }
+.plan-header-nav.has-date-bar { display: none; }
+.plan-date-bar {
+  position: fixed; z-index: 39; left: 0; right: 0; bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 4px; height: 46px; padding: 0 8px;
+  background: rgba(10, 10, 10, .94); backdrop-filter: blur(12px); border-top: 1px solid var(--shell-line);
+}
+.plan-date-bar > button:not(.plan-date-bar-label) { display: grid; place-items: center; width: 52px; height: 38px; border-radius: 10px; color: #f5f5f5; }
+.plan-date-bar > button:disabled { opacity: .3; }
+.plan-date-bar-label {
+  flex: 1; min-width: 0; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 10px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: #f5f5f5;
+}
+.plan-date-bar > .plan-date-bar-label:disabled { opacity: 1; cursor: default; }
+.plan-date-bar-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #a3a3a3; }
+.plan-date-bar-dot.is-current { background: var(--shell-accent); border-color: var(--shell-accent); }
+.plan-date-bar-today { padding: 2px 7px; border-radius: 7px; background: #1f2e0b; color: var(--shell-accent); font-size: 11px; }
+.plan-date-bar button:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: -2px; }
+.app-main.has-date-bar { padding-bottom: calc(var(--nav-height) + 46px + 24px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 1024px) { .plan-date-bar { display: none; } .plan-header-layout-top { display: none; } .plan-header-nav.has-date-bar { display: flex; } }
