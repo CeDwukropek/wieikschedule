@@ -49,6 +49,7 @@ import {usePlanReminders} from '../features/plan-items/usePlanReminders';
 import {reviewItems} from '../features/plan-items/planRoles';
 import {useRefreshOnReturn} from '../lib/useRefreshOnReturn';
 import {useToday} from '../lib/useToday';
+import {usePushNotifications} from '../features/notifications/usePushNotifications';
 import {lazyWithReload} from '../lib/lazyWithReload';
 import {subjectNames,withSubjectColors} from '../features/schedule/logic/subjectColors';
 import {BROWSE_MODES,browseFromSearch,browseSearch,browseTimetable,cleanRoom,roomKey,subjectKey} from '../features/browse/browseLogic';
@@ -122,6 +123,15 @@ export default function App() {
   const itemsRange=useMemo(()=>itemsWindow(today),[today]);
   const planItems=usePlanItems({enabled:itemsOn,uid:user?.uid,faculties,window:itemsRange});
   const planReminders=usePlanReminders({enabled:itemsOn,uid:user?.uid});
+  // Phone notifications follow the plan and groups shown on this device (the same selection the assistant gets).
+  const pushSelection=useMemo(()=>{
+    if(!schedule.currentSchedule)return null;
+    const external=schedule.activeExternalSelections.map(item=>({faculty:item.scheduleId,groups:{[item.groupType]:item.groupValue},
+      subject:(item.subjectKey&&tables[item.scheduleId]?.subjects?.[item.subjectKey]?.name)||''}));
+    return {faculty:schedule.currentSchedule,groups:Object.fromEntries(Object.entries(schedule.studentGroups||{}).filter(([,value])=>value)),
+      ...(external.length?{external}:{})};
+  },[schedule.currentSchedule,schedule.studentGroups,schedule.activeExternalSelections,tables]);
+  const notifications=usePushNotifications({uid:user?.uid,selection:pushSelection});
   // One's attendance and limits of absences (signed-in only).
   const absOn=absencesEnabled();
   const absences=useAbsences({enabled:absOn,uid:user?.uid,faculties});
@@ -676,6 +686,7 @@ export default function App() {
           onRedeemInvite: user&&itemsOn?redeemInvite:undefined,
           entryReminders: planReminders.reminders?{reminders:planReminders.reminders,custom:planReminders.custom,onSave:planReminders.save}:undefined,
           myPlan: myPlanEntry,
+          notifications,
         }}
         filterState={{
           schedule: effectiveTable.schedule,

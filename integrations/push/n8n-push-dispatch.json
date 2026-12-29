@@ -1,0 +1,77 @@
+[
+  {
+    "id": "wieikPushDispatch",
+    "name": "WIEiK schedule — phone notifications",
+    "active": false,
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Europe/Warsaw",
+      "saveDataSuccessExecution": "none",
+      "saveDataErrorExecution": "all"
+    },
+    "nodes": [
+      {
+        "id": "every5",
+        "name": "Every 5 minutes",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "*/5 * * * *"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "dispatch",
+        "name": "Send due notifications",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          260,
+          0
+        ],
+        "retryOnFail": true,
+        "maxTries": 2,
+        "waitBetweenTries": 5000,
+        "parameters": {
+          "method": "POST",
+          "url": "={{ $env.WIEIK_APP_URL || 'https://wieikschedule.vercel.app' }}/api/plan-items/push-dispatch",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "=Bearer {{ $env.WIEIK_PUSH_DISPATCH_SECRET }}"
+              }
+            ]
+          },
+          "options": {
+            "timeout": 55000
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Every 5 minutes": {
+        "main": [
+          [
+            {
+              "node": "Send due notifications",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    }
+  }
+]

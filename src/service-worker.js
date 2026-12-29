@@ -8,7 +8,7 @@
 //   and that copy always matches the stored JS of the same version.
 // - A new version takes over at once (phones keep the app alive for days, so "wait until every tab closes"
 //   would never happen); the page reloads itself at a quiet moment (src/serviceWorkerRegistration.js).
-// - Push notifications (later) also arrive here.
+// - Phone notifications (Web Push) arrive here: reminders and the starosta's changes (api/_lib/pushNotifications.js).
 import { clientsClaim } from "workbox-core";
 import { ExpirationPlugin } from "workbox-expiration";
 import { matchPrecache, precacheAndRoute, cleanupOutdatedCaches } from "workbox-precaching";
@@ -68,4 +68,52 @@ registerRoute(
 // A waiting version can be told to take over (normally it does so on its own at install).
 self.addEventListener("message", event => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+// ---------- notifications ----------
+self.addEventListener("push", event => {
+  let message = {};
+  try { message = event.data ? event.data.json() : {}; } catch { message = { body: event.data?.text() }; }
+  event.waitUntil(self.registration.showNotification(message.title || "Plan WIEiK", {
+    body: message.body || "",
+    tag: message.tag,
+    renotify: Boolean(message.tag),
+    icon: "/logo192.png",
+    badge: "/logo192.png",
+    lang: "pl",
+    data: { url: message.url || "/" },
+  }));
+});
+
+// A tap opens the app on the right page, reusing an open window.
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin);
+  if (target.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = windows.find(client => new URL(client.url).origin === self.location.origin);
+    if (open) {
+      await open.focus();
+      if (new URL(open.url).pathname !== target.pathname) await open.navigate(target.href).catch(() => {});
+      return;
+    }
+    await self.clients.openWindow(target.href);
+  })());
+});
+
+// The browser renewed the subscription: move it on the server (the old endpoint vouches for the new one).
+self.addEventListener("pushsubscriptionchange", event => {
+  event.waitUntil((async () => {
+    const old = event.oldSubscription;
+    const config = await fetch("/api/plan-items/push-config").then(response => response.json()).catch(() => null);
+    if (!old || !config?.public_key) return;
+    const fresh = event.newSubscription || await self.registration.pushManager.subscribe({
+      userVisibleOnly: true, applicationServerKey: config.public_key,
+    });
+    await fetch("/api/plan-items/push-unsubscribe", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ old_endpoint: old.endpoint, subscription: fresh.toJSON() }),
+    });
+  })().catch(() => {}));
 });

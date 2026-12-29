@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Book, CalendarOff, CalendarRange, ChevronLeft, ChevronRight, Download, History, LayoutGrid, ListChecks, NotebookPen,
-  Palette, Plug, RotateCw, Users, Check } from "lucide-react";
+  Palette, Plug, RotateCw, Users, Check, Bell } from "lucide-react";
 import { selectExportEvents } from "../schedule/export/selectExportEvents";
 import GroupFiltersPanel from "../schedule/components/GroupFiltersPanel";
 import GroupSetManager from "../schedule/components/GroupSetManager";
@@ -13,6 +13,7 @@ import CalendarSyncSettings from "./CalendarSyncSettings";
 import EntryFilter from "../plan-items/EntryFilter";
 import RedeemInvite from "../plan-items/RedeemInvite";
 import ReminderSettings from "../plan-items/ReminderSettings";
+import NotificationSettings from "../notifications/NotificationSettings";
 import SubjectColors from "./SubjectColors";
 import IntegrationCard from "./IntegrationCard";
 import FAQ from "../../app/FAQ";
@@ -49,7 +50,7 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
   } = groupSetState || {};
   const {
     hideLectures, onToggleHideLectures, showAll, onToggleShowAll, alwaysShowWeekend, onToggleAlwaysShowWeekend, dimPast,
-    onToggleDimPast, subjectColors, entryFilter, onRedeemInvite, entryReminders, myPlan,
+    onToggleDimPast, subjectColors, entryFilter, onRedeemInvite, entryReminders, myPlan, notifications,
   } = viewState || {};
   const { schedule, studentGroups, groupConfigs, onGroupChange } = filterState || {};
   const { addedEvents = [], personalReady = true, planItems = [], reminders = null, onExportPng } = exportState || {};
@@ -128,6 +129,8 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
         <h3 className={SECTION_TITLE}>Rola starosty</h3><RedeemInvite onRedeem={onRedeemInvite} />
       </section>}
     </> },
+    powiadomienia: notifications && { title: "Powiadomienia", body: <NotificationSettings {...notifications}
+      remindersHint={entryReminders ? `Godziny przypomnień ustawisz w „${aiAvailable ? "Integracje" : "Kolokwia i terminy"}” → Przypomnienia.` : ""} /> },
     integracje: aiAvailable && { title: "Integracje", body: <div className="integration-cards">
       {process.env.REACT_APP_PERSONAL_SCHEDULE === "true"
         ? <AiSettings calendar={calendar} onStatus={onIntegrationStatus} />
@@ -182,9 +185,11 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
         {SUBPAGES.kolory && <Row icon={Palette} title="Kolory przedmiotów" onClick={() => onSub("kolory")} />}
       </div>
 
-      {(SUBPAGES.terminy || SUBPAGES.integracje) && <h2 className={SECTION_TITLE}>Terminy i integracje</h2>}
-      {(SUBPAGES.terminy || SUBPAGES.integracje) && <div className="settings-list">
+      {(SUBPAGES.terminy || SUBPAGES.integracje || SUBPAGES.powiadomienia) && <h2 className={SECTION_TITLE}>Terminy i integracje</h2>}
+      {(SUBPAGES.terminy || SUBPAGES.integracje || SUBPAGES.powiadomienia) && <div className="settings-list">
         {SUBPAGES.terminy && <Row icon={ListChecks} title="Kolokwia i terminy" detail="Co widać w planie, przypomnienia" onClick={() => onSub("terminy")} />}
+        {SUBPAGES.powiadomienia && <Row icon={Bell} title="Powiadomienia na telefon"
+          detail={notifications.on ? "Włączone na tym urządzeniu" : "Przypomnienia o kolokwiach, zmiany od starosty"} onClick={() => onSub("powiadomienia")} />}
         {SUBPAGES.integracje && <Row icon={Plug} title="Integracje" detail="Asystent AI, kalendarz, przypomnienia, rola starosty"
           alert={integrationTone === "error" ? "Połączenie z Odysseusem nie działa" : undefined} onClick={() => onSub("integracje")} />}
       </div>}
