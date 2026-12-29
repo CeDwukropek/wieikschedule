@@ -99,7 +99,7 @@ export default function EventDetailsDialog({ ev, subjects, date, onClose, planAc
             {ev.entries.filter(item => !item.draft).map(item => <PlanItemSummary key={item.id} item={item} onState={onItemState} actions={itemActions}
               onEdit={entry => setEntryForm({ type: 'edit', item: entry })}/>)}
           </section>}
-          <AttendanceControls ev={ev} attendance={attendance}/>
+          <AttendanceControls ev={ev} date={date} attendance={attendance} onClose={onClose}/>
           {/* With private changes available, adding sits among the class's actions; otherwise on its own. */}
           {addEntry && !(planActions && ev.event_id) && <button type="button" className="event-details-add-entry" onClick={addEntry}>
             <CalendarPlus size={16}/>Dodaj kolokwium lub termin</button>}

@@ -4,14 +4,19 @@ import { Check, UserX } from "lucide-react";
 
 // "Byłem / Nie byłem" for one class occurrence, with the subject's absences against one's limit.
 // attendance: { markFor(eventId), facultyOf(ev), summaryFor(faculty, subject), onMark(ev, status), onOpenPage? }
-export default function AttendanceControls({ ev, attendance }) {
+export default function AttendanceControls({ ev, date, attendance, onClose }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   if (!attendance || !ev.event_id || ev.ghost) return null;
   const status = attendance.markFor(ev.event_id)?.status || null;
   const summary = attendance.summaryFor(attendance.facultyOf(ev), ev.title);
   const choose = async next => {
     setBusy(true); setError("");
-    try { await attendance.onMark(ev, next === status ? null : next); }
+    try {
+      const saved = next === status ? null : next;
+      await attendance.onMark(ev, saved);
+      // A missed class: other groups' classes are offered at once, on the plan.
+      if (saved === "absent" && attendance.onMissed) { onClose?.(); attendance.onMissed(ev, date); return; }
+    }
     catch (failure) { setError(failure.message || "Nie udało się zapisać."); }
     finally { setBusy(false); }
   };
@@ -28,6 +33,8 @@ export default function AttendanceControls({ ev, attendance }) {
       Nieobecności z przedmiotu: <strong>{count}{limit !== null ? ` / ${limit}` : ""}</strong>
       {limit === null && attendance.onOpenPage && <> · <button type="button" className="attendance-link" onClick={attendance.onOpenPage}>ustaw limit</button></>}
     </p>
+    {status === "absent" && attendance.onMissed && <button type="button" className="button-secondary"
+      onClick={() => { onClose?.(); attendance.onMissed(ev, date); }}>Znajdź odrobienie u innej grupy</button>}
     {error && <p role="alert" className="event-details-error">{error}</p>}
   </section>;
 }

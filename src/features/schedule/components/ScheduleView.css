@@ -650,3 +650,15 @@
 .plan-change-list dd input, .plan-change-list dd textarea, .plan-change-list dd select { width: 100%; min-width: 0; }
 .plan-change-hours { display: flex; align-items: center; gap: 6px; }
 .plan-change-hours input { flex: 1 1 0; }
+
+/* Choosing a makeup: the plan dims, the missed class is framed in grey, other groups' classes light up. */
+.week-event-card[data-dim] { opacity: .22; pointer-events: none; }
+.week-event-card[data-missed] { --term-soft: #a3a3a3; box-shadow: inset 0 0 0 2px #a3a3a3; opacity: .9; }
+.week-event-card[data-missed] .week-event-content { padding-top: 17px; }
+.makeup-slot { background: color-mix(in srgb, #bef264 22%, #101010); box-shadow: inset 0 0 0 2px #bef264; color: #f7fee7; }
+.makeup-slot .week-event-title { color: #ecfccb; }
+.makeup-slot[data-makeup="lecture"] { background: color-mix(in srgb, #fb923c 16%, #101010); box-shadow: inset 0 0 0 2px #fb923c; }
+.makeup-slot[aria-pressed="true"] { background: #bef264; }
+.makeup-slot[aria-pressed="true"] .week-event-title, .makeup-slot[aria-pressed="true"] .week-event-time, .makeup-slot[aria-pressed="true"] .week-event-room { color: #1a2e05; }
+.makeup-slot[data-makeup="lecture"][aria-pressed="true"] { background: #fb923c; }
+.makeup-slot[data-makeup="lecture"][aria-pressed="true"] .week-event-title { color: #1c0a00; }

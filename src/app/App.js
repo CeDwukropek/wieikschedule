@@ -8,6 +8,8 @@ import SearchSheet from "./shell/SearchSheet";
 import ChatDock from "./shell/ChatDock";
 import { usePage } from "./shell/usePage";
 import AbsencesPage from "../features/absences/AbsencesPage";
+import MakeupPanel from "../features/absences/MakeupPanel";
+import { makeupSlots } from "../features/absences/makeupLogic";
 import { useAbsences } from "../features/absences/useAbsences";
 import { absencesEnabled, atRisk, subjectKey as absenceKey, summarize } from "../features/absences/absencesLogic";
 import "./shell/shell.css";
@@ -62,6 +64,11 @@ export default function App() {
   const closeChat=useCallback(()=>setChatOpen(false),[]);
   // "Eksport PNG" in the settings: the plan is shown first, then saved as a picture.
   const [pngPending,setPngPending]=useState(false);
+  // Choosing a makeup on the plan after "Nie byłem": the missed class and the chosen slot of another group.
+  const [makeup,setMakeup]=useState(null);
+  const [makeupPick,setMakeupPick]=useState(null);
+  // A question prepared for the assistant (e.g. finding a makeup).
+  const [chatPrompt,setChatPrompt]=useState(null);
   const { user } = useFirebaseAuth();
   const guestId = useGuestId();
   const { savedSettings, isLoading: settingsLoading } = useSettings();
@@ -285,8 +292,21 @@ export default function App() {
   );
   const weekPlaced=useMemo(()=>placeItems(placedItems,navigation.viewedWeekStart,weekEvents),[placedItems,navigation.viewedWeekStart,weekEvents]);
   const dayPlaced=useMemo(()=>placeItems(placedItems,navigation.selectedDayWeekStart,dayEvents),[placedItems,navigation.selectedDayWeekStart,dayEvents]);
-  const weekDays=useMemo(()=>showWeekend(navigation.viewedWeekStart)||weekPlaced.events.some(ev=>ev.day>=5&&!isDayOff(ev))
-    ||Object.keys(weekPlaced.strip).some(day=>Number(day)>=5)?WHOLE_WEEK:WORKDAYS,[showWeekend,navigation.viewedWeekStart,weekPlaced]);
+  const slots=useMemo(()=>makeup?makeupSlots({missed:makeup.ev,date:makeup.date,eventOptions,addedEvents}):[],[makeup,eventOptions,addedEvents]);
+  // While a makeup is chosen, one's own classes are dimmed, the missed one is framed and other groups' slots are added.
+  const weekShown=useMemo(()=>{
+    if(!makeup)return weekPlaced;
+    const viewed=toIsoDate(navigation.viewedWeekStart);
+    const missedId=String(makeup.ev.event_id);
+    return {strip:{},events:[
+      ...weekPlaced.events.map(ev=>String(ev.event_id||'')===missedId&&!ev.ghost?{...ev,missed:true}:{...ev,dim:true}),
+      ...slots.filter(slot=>toIsoDate(slot.weekStart)===viewed).map(slot=>({...slot.ev,id:`makeup-${slot.ev.event_id}`,entries:undefined,
+        makeup:{clash:slot.clash,selected:makeupPick===slot.ev.event_id,
+          onPick:()=>setMakeupPick(previous=>previous===slot.ev.event_id?null:slot.ev.event_id)}})),
+    ]};
+  },[makeup,weekPlaced,slots,makeupPick,navigation.viewedWeekStart]);
+  const weekDays=useMemo(()=>showWeekend(navigation.viewedWeekStart)||weekShown.events.some(ev=>ev.day>=5&&!isDayOff(ev))
+    ||Object.keys(weekShown.strip).some(day=>Number(day)>=5)?WHOLE_WEEK:WORKDAYS,[showWeekend,navigation.viewedWeekStart,weekShown]);
   const reviewCount=useMemo(()=>reviewItems(planItems.items).length,[planItems.items]);
   // The next term not done yet (shown above the plan) and the missed ones (a badge on "Terminy").
   const termSummary=useMemo(()=>{
@@ -378,6 +398,23 @@ export default function App() {
     setDraft({term:slotTerm(inWeek?todayIso:weekStart,start,start),faculty:schedule.currentSchedule});
   };
   const subjects=useMemo(()=>withSubjectColors(schedule.subjects,view.subjectColors),[schedule.subjects,view.subjectColors]);
+  // Shows the week of the missed class with other groups' classes to choose from.
+  const startMakeup=(ev,date)=>{
+    setBrowse({mode:'mine'});
+    setMakeup({ev,date});setMakeupPick(null);
+    view.setViewMode('week');
+    const weeks=Math.round((getWeekStart(date)-getWeekStart(today))/(7*24*60*60*1000));
+    navigation.weekSelection.onChange?.(weeks);
+    go('plan');
+  };
+  const confirmMakeup=planActions?async slot=>{
+    const faculty=slot.ev._sourceScheduleId||schedule.currentSchedule;
+    const {added_event:added,already_added:existed}=await addEventToMyPlan({eventId:slot.ev.event_id,scheduleName:faculty});
+    myPlan.refresh();personal.refresh();
+    setMakeup(null);setMakeupPick(null);
+    setToast({message:`Wpisano odrobienie z grupą ${slot.ev.groups?.join(', ')||'inną'}. Zapytaj prowadzącego o zgodę.`,
+      undo:!existed&&added?.id?async()=>{await myPlan.removeEvent(added.id);personal.refresh();}:undefined});
+  }:undefined;
   const markByEvent=useMemo(()=>new Map(absences.marks.map(mark=>[String(mark.event_id),mark])),[absences.marks]);
   const summaryByKey=useMemo(()=>new Map(absenceSummary.map(entry=>[entry.key,entry])),[absenceSummary]);
   const attendance=absOn&&user&&absences.ready?{
@@ -391,6 +428,7 @@ export default function App() {
         undo:async()=>{await absences.mark(ev.event_id,previous);}});
     },
     onOpenPage:()=>go('absences'),
+    onMissed:(ev,date)=>startMakeup(ev,date),
   }:undefined;
   const planSubjectNames=useMemo(()=>subjectNames(schedule.subjects,effectiveTable.schedule),[schedule.subjects,effectiveTable.schedule]);
   const calendarProps = {
@@ -446,7 +484,7 @@ export default function App() {
         badges={{terms:{count:termSummary.overdue,tone:'alert',label:`Zaległe terminy: ${termSummary.overdue}`},
           absences:{count:atRisk(absenceSummary).length,tone:'alert',label:`Przedmioty z wykorzystanym limitem: ${atRisk(absenceSummary).length}`},
           settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
-      <main className="app-main">
+      <main className={`app-main ${makeup&&shownPage==='plan'?'is-makeup':''}`}>
       {shownPage==='plan'&&<>
       <PlanHeader
         title={browsing?(browse.mode==='free'?'Wolne sale':browse.label||BROWSE_MODES[browse.mode]):'Plan zajęć'}
@@ -520,8 +558,8 @@ export default function App() {
       )):view.viewMode === "week" ? (
         <WeekView
           {...calendarProps}
-          events={weekPlaced.events}
-          strip={weekPlaced.strip}
+          events={weekShown.events}
+          strip={weekShown.strip}
           days={weekDays}
           viewedWeekStart={navigation.viewedWeekStart}
         />
@@ -536,6 +574,21 @@ export default function App() {
         />
       )}
       </>}
+      {makeup&&shownPage==='plan'&&!browsing&&<MakeupPanel missed={makeup.ev} date={makeup.date} slots={slots} selected={makeupPick}
+        viewedWeekStart={navigation.viewedWeekStart}
+        onShowWeek={weekStart=>navigation.weekSelection.onChange?.(Math.round((weekStart-getWeekStart(today))/(7*24*60*60*1000)))}
+        onClose={()=>{setMakeup(null);setMakeupPick(null);}}
+        onConfirm={confirmMakeup}
+        onManual={itemActions?()=>{
+          const start=Number(makeup.ev.start.slice(0,2))*60+Number(makeup.ev.start.slice(3,5));
+          const end=Number(makeup.ev.end.slice(0,2))*60+Number(makeup.ev.end.slice(3,5));
+          setDraft({term:slotTerm(toIsoDate(makeup.date),start,end),faculty:makeup.ev._sourceScheduleId||schedule.currentSchedule});
+          setMakeup(null);setMakeupPick(null);
+        }:undefined}
+        onAsk={chatEnabled?()=>{
+          setChatPrompt(`Znajdź mi odrobienie: ${makeup.ev.title} (${makeup.ev.type||'zajęcia'}), opuszczone ${makeup.date.toLocaleDateString('pl-PL')} o ${makeup.ev.start}.`);
+          setChatOpen(true);
+        }:undefined}/>}
       {shownPage==='terms'&&<TermsPage items={items} hidden={hiddenItems} today={today} available={termsOn}
         onOpen={item=>setOpenItemId(item.id)} onState={onItemState} onShow={onItemState&&(id=>onItemState(id,{hidden:false}))}
         onAdd={itemActions?newDraft:undefined} error={planItems.error} onRetry={planItems.refresh}
@@ -607,7 +660,7 @@ export default function App() {
         exportState={{ addedEvents, personalReady:personal.ready, planItems:items, reminders:planReminders.reminders, onExportPng:exportPng }}
       /></Suspense>}
       </main>
-      {chatEnabled&&<ChatDock open={chatOpen} onClose={closeChat} chatState={{
+      {chatEnabled&&<ChatDock open={chatOpen} onClose={closeChat} prompt={chatPrompt} onPromptUsed={()=>setChatPrompt(null)} chatState={{
           scheduleName: schedule.currentSchedule,
           selectedGroups: schedule.studentGroups,
           externalSelections: schedule.activeExternalSelections.map(item=>({

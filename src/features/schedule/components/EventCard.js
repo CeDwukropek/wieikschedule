@@ -121,13 +121,28 @@ export default function EventCard({
 
   // A class with a kolokwium, report or entry test gets a frame and a top band in the kind's colour, so that it is
   // found at a glance.
-  const terms = ev.ghost ? [] : termKinds(ev.entries);
+  const terms = ev.ghost || ev.missed ? [] : termKinds(ev.entries);
+  // Choosing a makeup: another group's class, free (lime) or clashing only with a lecture (orange).
+  if (ev.makeup) return (
+    <button type="button" className="week-event-card makeup-slot" data-makeup={ev.makeup.clash} aria-pressed={ev.makeup.selected}
+      onClick={ev.makeup.onPick}
+      aria-label={`Odrobienie z grupą ${ev.groups?.join(", ") || "inną"}: ${ev.start}–${ev.end}${ev.room ? `, sala ${ev.room}` : ""}${ev.makeup.clash === "lecture" ? ", koliduje z wykładem" : ""}`}>
+      <span className="week-event-content">
+        <span className="week-event-time"><span>{ev.start}<span className="week-event-end">–{ev.end}</span></span>
+          <span className="week-event-room">{ev.room}</span></span>
+        <span className="week-event-title">{ev.groups?.join(", ") || subj.name}</span>
+      </span>
+    </button>
+  );
   if (compact) return (
     <button
       type="button"
       className={`week-event-card ${ev.__optimistic === 'adding' ? 'event-card-optimistic' : ''}`}
       style={{ backgroundColor: eventTint, ...(terms.length ? { "--term": terms[0].color } : {}) }}
       data-term={terms.length ? true : undefined}
+      data-dim={ev.dim || undefined}
+      data-missed={ev.missed || undefined}
+      tabIndex={ev.dim ? -1 : undefined}
       onClick={() => onOpenDetails?.(ev)}
       aria-label={`${ev.ghost ? ghostLabel(ev) + ': ' : ''}${subj.name}, ${ev.type || 'zajęcia'}, ${ev.start}–${ev.end}${ev.ghost === 'moved-from' ? ' ' + movedToLabel(ev) : ''}${ev.groups?.length ? ', ' + ev.groups.join(', ') : ''}${entriesLabel(ev)}. Pokaż szczegóły`}
       aria-haspopup="dialog"
@@ -135,6 +150,7 @@ export default function EventCard({
       data-modified={(!ev.ghost && (ev.personal_override || ev.group_override)) || undefined}
       data-ghost={ev.ghost || undefined}
     >
+      {ev.missed && <span className="week-event-band" aria-hidden="true">Nieobecność</span>}
       {terms.length > 0 && <span className="week-event-band" aria-hidden="true">
         <span className="week-event-band-short">{terms.map(kind => kind.short).join(" · ")}</span>
         <span className="week-event-band-long">{terms.map(kind => kind.label).join(" · ")}</span>
