@@ -704,6 +704,12 @@ export default function App() {
           // Changes for the whole group prepared by the agent (admin: any plan and group), saved like a change by hand.
           onConfirmGroupChanges: groupOn&&user?async proposal=>applyGroupChange(proposal.changes,
             proposal.changes.length===1?'Zapisano zmianę dla grupy.':`Zapisano zmiany dla grupy (${proposal.changes.length}).`,proposal):undefined,
+          // Absence marks and limits prepared by the agent, saved exactly as previewed.
+          onConfirmAbsences: user?async proposal=>{
+            const data=await planItemsRequest('absences-confirm-agent',{method:'POST',body:{proposal}});
+            absences.refresh();
+            return data;
+          }:undefined,
           onConfirmEntries: async body=>{
             const data=await planItemsRequest('confirm-agent',{method:'POST',body});
             planItems.refresh();

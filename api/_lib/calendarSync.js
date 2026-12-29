@@ -58,7 +58,9 @@ function occurrence(row){
   const item={event_id:row.id,date:row.date,start_time:row.start_time,duration_min:row.duration_min,subject:row.subject,
     type:row.type??null,kind:eventKind(row.type),group:row.group??null,room:row.room??null,instructor:row.instructor??null,
     status:row.override_action==='cancel'?'cancelled':row.status==='wolne'?'day_off':'scheduled',
-    added:Boolean(row.is_added),modified:row.override_action==='modify',override_revision:row.override_revision||0};
+    added:Boolean(row.is_added),modified:row.override_action==='modify',override_revision:row.override_revision||0,
+    // Only on classes a starosta changed, so the version of every other class stays as it was.
+    ...(row.group_change?{group_change:{action:row.group_change.action,reason:row.group_change.reason??null,revision:row.group_change.revision}}:{})};
   return {...item,version:sha256(JSON.stringify(item)).slice(0,16)};
 }
 async function buildFeed(ctx,selection,window,load=loadPlan,entriesOf=feedEntries){
@@ -71,17 +73,19 @@ async function buildFeed(ctx,selection,window,load=loadPlan,entriesOf=feedEntrie
 }
 // Stands in for the feed contents: plan versions plus the owner's private rows. A mirror that is
 // up to date gets 304 without the whole plan being read from the database. Bump on format changes.
-// 3: entries carry reminder instants.
-const FEED_FORMAT=3;
+// 3: entries carry reminder instants. 4: classes carry a starosta's change for the group (group_change).
+const FEED_FORMAT=4;
 async function feedFingerprint(ctx,selection,window){
   const faculties=[...new Set([selection.faculty,'all',...(selection.external||[]).map(item=>item.faculty)])].sort();
-  const [versions,overrides,additions,entries]=await Promise.all([
+  const [versions,overrides,additions,groupChanges,entries]=await Promise.all([
     pages(ctx.db.from('timetable_versions').select('faculty,version').in('faculty',faculties).order('faculty')),
     pages(ctx.db.from('schedule_overrides').select('event_id,action,revision').eq('user_id',ctx.userId).order('event_id')),
     pages(ctx.db.from('user_added_events').select('event_id').eq('user_id',ctx.userId)
       .eq('schedule_name',selection.faculty).eq('status','active').order('event_id')),
+    // A starosta's change (or its undo) for any class of these plans changes the feed.
+    pages(ctx.db.from('group_schedule_overrides').select('event_id,revision').in('faculty',faculties).order('event_id')),
     entriesFingerprint(ctx,selection)]);
-  return sha256(JSON.stringify([FEED_FORMAT,selection,window,versions,overrides,additions,entries])).slice(0,32);
+  return sha256(JSON.stringify([FEED_FORMAT,selection,window,versions,overrides,additions,groupChanges,entries])).slice(0,32);
 }
 const PROVIDER='odysseus-calendar';
 const CHANGE_FIELDS=['date','start_time','duration_min','room'];

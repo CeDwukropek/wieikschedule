@@ -2,6 +2,7 @@ const {route}=require('../_lib/router');
 module.exports=route({
   'absence-limit':require('../_routes/plan-items/absence-limit'),
   'absences':require('../_routes/plan-items/absences'),
+  'absences-confirm-agent':require('../_routes/plan-items/absences-confirm-agent'),
   'attendance':require('../_routes/plan-items/attendance'),
   'confirm-agent':require('../_routes/plan-items/confirm-agent'),
   'history':require('../_routes/plan-items/history'),

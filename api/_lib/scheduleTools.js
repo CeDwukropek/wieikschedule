@@ -6,12 +6,15 @@ const {validateSelection}=require('./scheduleSelection');
 const {SEMANTIC_TOOLS,queryPlan}=require('./scheduleQueries');
 const {prepareEntries}=require('./planItemAgent');
 const {findPlanClasses,prepareGroupChanges,groupAgentRoles}=require('./groupScheduleAgent');
+const {absenceSummary,prepareAbsenceChanges}=require('./absenceAgent');
 const {sign}=require('./toolSecret');
 // "entries": adding kolokwia, deadlines and other entries (E6.7).
 // "auto": the agent works out from the message what the person wants and may use any tool; every change is still
 // only a preview the person confirms in the app. The other intents remain for older clients.
 const INTENTS=['auto','query','makeup','reschedule','cancel','restore','entries'];
 const GROUP_TOOLS=['schedule.find_plan_classes','schedule.prepare_group_changes'];
+// Reading one's absences is a question like any other; a preview of marks and limits only in "auto".
+const ABSENCE_TOOLS=['absences.get_summary','absences.prepare_changes'];
 // Whether a context's intent allows a kind of work.
 const allows=(claims,...intents)=>claims.intent==='auto'||intents.includes(claims.intent);
 // Group changes a context may prepare: all of them in "auto", otherwise those matching the chosen operation.
@@ -49,6 +52,15 @@ async function dispatch(claims,name,args) {
     if(!claims.selection)schedule.fail(422,'SELECTION_REQUIRED','Odśwież aplikację i wybierz plan oraz grupy przed rozmową.');
     return prepareEntries(context(),claims.selection,args);
   }
+  if(ABSENCE_TOOLS.includes(name)){
+    if(!claims.selection)schedule.fail(422,'SELECTION_REQUIRED','Odśwież aplikację i wybierz plan oraz grupy przed rozmową.');
+    if(name==='absences.get_summary'){
+      if(!allows(claims,'query','makeup'))schedule.fail(403,'INTENT_REQUIRED','Zapytaj o nieobecności w zwykłej rozmowie.');
+      return absenceSummary(context(),claims.selection,args||{});
+    }
+    if(!allows(claims))schedule.fail(403,'INTENT_REQUIRED','Oznaczanie nieobecności działa w zwykłej rozmowie.');
+    return prepareAbsenceChanges(context(),claims.selection,args||{});
+  }
   if(name==='schedule.find_plan_classes')return findPlanClasses(context(),claims.selection,args||{});
   if(name==='schedule.prepare_group_changes'){
     const actions=groupActions(claims);
@@ -79,6 +91,8 @@ function availableTools(claims,roles=[]){
     ['schedule.get_events','schedule.find_event'].includes(tool.name)?!claims.selection:
     tool.name==='schedule.create_override'?allows(claims,'reschedule','cancel'):
     tool.name==='schedule.delete_override'?allows(claims,'restore'):
+    tool.name==='absences.get_summary'?Boolean(claims.selection)&&allows(claims,'query','makeup'):
+    tool.name==='absences.prepare_changes'?Boolean(claims.selection)&&allows(claims):
     tool.name==='schedule.find_plan_classes'?roles.length>0:
     tool.name==='schedule.prepare_group_changes'?roles.length>0&&groupActions(claims).length>0:
     tool.name==='plan_items.prepare_entries'&&allows(claims,'entries')&&Boolean(claims.selection));
@@ -87,4 +101,4 @@ function availableTools(claims,roles=[]){
 async function toolRoles(claims){
   return groupAgentRoles({db:getSupabaseAdminClient(),userId:claims.sub});
 }
-module.exports={issueContext,readContext,dispatch,availableTools,toolRoles,GROUP_TOOLS};
+module.exports={issueContext,readContext,dispatch,availableTools,toolRoles,GROUP_TOOLS,ABSENCE_TOOLS};

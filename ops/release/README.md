@@ -170,7 +170,9 @@ docker run --rm --env-file "$ENV" -v "$PWD":/repo:ro postgres:17-bookworm \
 
 Potem w Vercelu (Production) `REACT_APP_GROUP_CHANGES=true` i redeploy. Bez flagi aplikacja nie pyta o zmiany
 grupy i działa jak dotąd, więc kod można wdrożyć przed migracją. Plan i eksport ICS w aplikacji pokazują zmiany
-grupy; kalendarz w Odysseusie i asystent (narzędzia planu po stronie serwera) jeszcze ich nie uwzględniają.
+grupy. Od 2026-12-29 także kalendarz w Odysseusie (feed, FEED_FORMAT 4) i asystent (narzędzia planu po stronie
+serwera, `api/_lib/groupEffective.js`) czytają `group_schedule_overrides` niezależnie od flagi, więc API wymaga
+tej migracji.
 
 Wycofanie: flaga na `false` (zmiany znikają z planu, zostają w bazie). Pełne:
 `DROP FUNCTION public.apply_group_schedule_changes(uuid,jsonb); DROP TABLE public.group_schedule_override_history,
