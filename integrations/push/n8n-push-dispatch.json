@@ -44,7 +44,7 @@
         "waitBetweenTries": 5000,
         "parameters": {
           "method": "POST",
-          "url": "={{ $env.WIEIK_APP_URL || 'https://wieikschedule.vercel.app' }}/api/plan-items/push-dispatch",
+          "url": "={{ $env.WIEIK_APP_URL || 'https://wieikschedule-cedwukropeks-projects.vercel.app' }}/api/plan-items/push-dispatch",
           "sendHeaders": true,
           "headerParameters": {
             "parameters": [
