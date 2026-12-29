@@ -1,3 +1,5 @@
+import { isClearingStoredFiles } from "./lib/styleCheck";
+
 // Registers src/service-worker.js (production builds only) and keeps an open app on the newest version.
 //
 // A start opens the stored copy of the installed version at once and the browser looks for a newer one meanwhile.
@@ -78,6 +80,7 @@ export function register() {
     });
   };
   window.addEventListener("load", async () => {
+    if (isClearingStoredFiles()) return;
     let registration;
     try {
       registration = await navigator.serviceWorker.register(SW_URL);
