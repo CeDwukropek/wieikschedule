@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import { ChevronRight, ChevronUp, LoaderCircle, SendHorizontal } from "lucide-react";
 import "./ChatDock.css";
 import { useChatbot } from "../../features/chat/useChatbot";
 import { ReactComponent as RoundedCorner } from "./RoundedCorner.svg";
 import { useLoadWhenIdle } from "../../lib/useLoadWhenIdle";
+import { lazyWithReload } from "../../lib/lazyWithReload";
 
 // The chat (with Markdown) is not needed for the first view of the plan: loaded once the page is idle, or when opened.
-const ChatPanel = lazy(() => import("../../features/chat/ChatPanel"));
+const ChatPanel = lazyWithReload(() => import("../../features/chat/ChatPanel"));
 
 const CHAT_HEIGHT_KEY = "wieik:chat-height";
 const MIN_CHAT_HEIGHT = 200;
@@ -26,6 +27,7 @@ export default function ChatDock({ open, onClose, chatState, prompt, onPromptUse
     entriesEnabled = false,
     onConfirmEntries,
     onConfirmGroupChanges,
+    onConfirmAbsences,
     onDrafts,
   } = chatState || {};
   const [isChatWindowOpen, setIsChatWindowOpen] = useState(true);
@@ -181,6 +183,7 @@ export default function ChatDock({ open, onClose, chatState, prompt, onPromptUse
             slotErrors={slotErrors}
             onConfirmEntries={entriesEnabled ? onConfirmEntries : undefined}
             onConfirmGroupChanges={onConfirmGroupChanges}
+            onConfirmAbsences={onConfirmAbsences}
             onDrafts={onDrafts}
             large={chatLarge}
             onToggleLarge={() => setChatLarge((previous) => !previous)}

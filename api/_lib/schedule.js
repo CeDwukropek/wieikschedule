@@ -135,7 +135,9 @@ async function getEvents(ctx,args,find=false) {
   if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000) fail(422,'INVALID_PAGE','Nieprawidłowa strona wyników.');
   if(find) text(args.query,256,true);
   // Include source rows moved INTO the window and exclude rows moved OUT of it.
-  const overrides=await listOverrides(ctx), byId=new Map(overrides.map(o=>[o.event_id,o]));
+  const {groupChangesOf,effectiveRow}=require('./groupEffective');
+  const [overrides,groupChanges]=await Promise.all([listOverrides(ctx),groupChangesOf(ctx.db,[args.faculty,'all'])]);
+  const byId=new Map(overrides.map(o=>[o.event_id,o])),groupById=new Map(groupChanges.map(change=>[change.event_id,change]));
   const addedIds=new Set();
   for(let from=0;;from+=1000){
     const {data,error}=await ctx.db.from('user_added_events').select('event_id').eq('user_id',ctx.userId)
@@ -151,10 +153,19 @@ async function getEvents(ctx,args,find=false) {
   }
   const merged=new Map(rows.map(row=>[row.id,row]));
   for(const o of overrides) if(o.events&&[args.faculty,'all'].includes(o.events.faculty)) merged.set(o.event_id,o.events);
+  // Classes the starosta moved INTO the window from another date.
+  const movedIn=groupChanges.filter(change=>change.action==='modify'&&change.patch?.date>=args.date_from&&change.patch?.date<=args.date_to
+    &&!merged.has(change.event_id)).map(change=>change.event_id);
+  for(let index=0;index<movedIn.length;index+=200){
+    const {data,error}=await ctx.db.from('events').select(FIELDS).in('id',movedIn.slice(index,index+200));
+    databaseError(error);(data||[]).forEach(row=>merged.set(row.id,row));
+  }
   const events=[...merged.values()].flatMap(row=>{
     const o=byId.get(row.id);
-    if(o?.action==='cancel'||!['aktywne','wolne'].includes(row.status??'aktywne'))return [];
-    const effective={...row,...(o?.patch||{})};
+    if(!['aktywne','wolne'].includes(row.status??'aktywne'))return [];
+    // The starosta's change for the group, then one's own private change on top (as in the app).
+    const effective=effectiveRow(row,o,groupById.get(row.id));
+    if(!effective)return [];
     if(effective.date<args.date_from||effective.date>args.date_to)return [];
     if(find&&!effective.subject.toLocaleLowerCase('pl').includes(args.query.toLocaleLowerCase('pl')))return [];
     return [{...effective,override_revision:o?.revision||0,is_added:addedIds.has(row.id)}];

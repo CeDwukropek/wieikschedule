@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WeekView from "../features/schedule/components/WeekView";
 import DayView from "../features/schedule/components/DayView";
 import AppNav from "./shell/AppNav";
@@ -49,13 +49,15 @@ import {usePlanReminders} from '../features/plan-items/usePlanReminders';
 import {reviewItems} from '../features/plan-items/planRoles';
 import {useRefreshOnReturn} from '../lib/useRefreshOnReturn';
 import {useToday} from '../lib/useToday';
+import {usePushNotifications} from '../features/notifications/usePushNotifications';
+import {lazyWithReload} from '../lib/lazyWithReload';
 import {subjectNames,withSubjectColors} from '../features/schedule/logic/subjectColors';
 import {BROWSE_MODES,browseFromSearch,browseSearch,browseTimetable,cleanRoom,roomKey,subjectKey} from '../features/browse/browseLogic';
 import {useBrowse} from '../features/browse/useBrowse';
 import FreeRoomsView from '../features/browse/FreeRoomsView';
 const NO_EVENTS=[];
 // Settings are opened rarely: their code loads with the page.
-const SettingsPage=lazy(()=>import('../features/settings/SettingsPage'));
+const SettingsPage=lazyWithReload(()=>import('../features/settings/SettingsPage'));
 
 const WORKDAYS=[0,1,2,3,4],WHOLE_WEEK=[0,1,2,3,4,5,6];
 
@@ -121,6 +123,15 @@ export default function App() {
   const itemsRange=useMemo(()=>itemsWindow(today),[today]);
   const planItems=usePlanItems({enabled:itemsOn,uid:user?.uid,faculties,window:itemsRange});
   const planReminders=usePlanReminders({enabled:itemsOn,uid:user?.uid});
+  // Phone notifications follow the plan and groups shown on this device (the same selection the assistant gets).
+  const pushSelection=useMemo(()=>{
+    if(!schedule.currentSchedule)return null;
+    const external=schedule.activeExternalSelections.map(item=>({faculty:item.scheduleId,groups:{[item.groupType]:item.groupValue},
+      subject:(item.subjectKey&&tables[item.scheduleId]?.subjects?.[item.subjectKey]?.name)||''}));
+    return {faculty:schedule.currentSchedule,groups:Object.fromEntries(Object.entries(schedule.studentGroups||{}).filter(([,value])=>value)),
+      ...(external.length?{external}:{})};
+  },[schedule.currentSchedule,schedule.studentGroups,schedule.activeExternalSelections,tables]);
+  const notifications=usePushNotifications({uid:user?.uid,selection:pushSelection});
   // One's attendance and limits of absences (signed-in only).
   const absOn=absencesEnabled();
   const absences=useAbsences({enabled:absOn,uid:user?.uid,faculties});
@@ -675,6 +686,7 @@ export default function App() {
           onRedeemInvite: user&&itemsOn?redeemInvite:undefined,
           entryReminders: planReminders.reminders?{reminders:planReminders.reminders,custom:planReminders.custom,onSave:planReminders.save}:undefined,
           myPlan: myPlanEntry,
+          notifications,
         }}
         filterState={{
           schedule: effectiveTable.schedule,
@@ -704,6 +716,12 @@ export default function App() {
           // Changes for the whole group prepared by the agent (admin: any plan and group), saved like a change by hand.
           onConfirmGroupChanges: groupOn&&user?async proposal=>applyGroupChange(proposal.changes,
             proposal.changes.length===1?'Zapisano zmianę dla grupy.':`Zapisano zmiany dla grupy (${proposal.changes.length}).`,proposal):undefined,
+          // Absence marks and limits prepared by the agent, saved exactly as previewed.
+          onConfirmAbsences: user?async proposal=>{
+            const data=await planItemsRequest('absences-confirm-agent',{method:'POST',body:{proposal}});
+            absences.refresh();
+            return data;
+          }:undefined,
           onConfirmEntries: async body=>{
             const data=await planItemsRequest('confirm-agent',{method:'POST',body});
             planItems.refresh();

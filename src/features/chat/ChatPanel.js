@@ -5,6 +5,7 @@ import SlotChoicesMessage from "./SlotChoicesMessage";
 import SchedulePlanMessage from "./SchedulePlanMessage";
 import PlanItemsPreview from "./PlanItemsPreview";
 import GroupChangesPreview from "./GroupChangesPreview";
+import AbsencesPreview from "./AbsencesPreview";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -89,6 +90,7 @@ export default function ChatPanel({
   slotErrors,
   onConfirmEntries,
   onConfirmGroupChanges,
+  onConfirmAbsences,
   onDrafts,
   large=false,
   onToggleLarge,
@@ -282,6 +284,8 @@ export default function ChatPanel({
                   .map(proposal => <PlanItemsPreview key={proposal.id} proposal={proposal} onConfirm={onConfirmEntries} onDrafts={onDrafts} />)}
                 {message.payload?.proposals?.filter(proposal => proposal.type === "group_changes")
                   .map(proposal => <GroupChangesPreview key={proposal.id} proposal={proposal} onConfirm={onConfirmGroupChanges} />)}
+                {message.payload?.proposals?.filter(proposal => proposal.type === "absences")
+                  .map(proposal => <AbsencesPreview key={proposal.id} proposal={proposal} onConfirm={onConfirmAbsences} />)}
               </div>
             );
           })

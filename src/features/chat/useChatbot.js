@@ -106,8 +106,8 @@ export function useChatbot({
         intent:'auto',
       });
       if(controller.signal.aborted||uidRef.current!==owner)return;
-      // Private-change previews live in "Mój plan"; entry and group-change previews stay in this conversation.
-      reply.proposals?.filter(proposal=>!['plan_items','group_changes'].includes(proposal.type)).forEach(proposal=>onProposal?.(proposal));
+      // Private-change previews live in "Mój plan"; entry, group-change and absence previews stay in this conversation.
+      reply.proposals?.filter(proposal=>!['plan_items','group_changes','absences'].includes(proposal.type)).forEach(proposal=>onProposal?.(proposal));
 
       setMessages((prev) =>
         prev.map((msg) =>
