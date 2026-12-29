@@ -13,3 +13,10 @@ test("the phone's date bar changes the week and goes back to the current one", (
   rerender(<PlanDateBar viewMode="week" weekNavigation={{ ...nav, isCurrentWeek: true }} />);
   expect(screen.getByRole("button", { name: "05.01 - 11.01, bieżący tydzień" })).toBeDisabled();
 });
+
+test("the island switches between week and day", () => {
+  const onViewMode = jest.fn();
+  render(<PlanDateBar viewMode="week" onViewMode={onViewMode} weekNavigation={{ viewedWeekRange: "05.01 - 11.01", isCurrentWeek: true }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Przełącz na widok dnia" }));
+  expect(onViewMode).toHaveBeenCalledWith("day");
+});
