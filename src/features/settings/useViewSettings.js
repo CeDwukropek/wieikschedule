@@ -12,6 +12,8 @@ export function useViewSettings(savedSettings) {
   // Where the person's notes for each subject are, and whether the assistant may read them (see features/notes).
   const [subjectNotes, setSubjectNotes] = useState(savedSettings?.subjectNotes ?? {});
   const [notesAssistant, setNotesAssistant] = useState(savedSettings?.notesAssistant ?? { use: false, cloud: false });
+  // Classes one has marked as passed before the session ({"Subject|Type": true}).
+  const [passedClasses, setPassedClasses] = useState(savedSettings?.passedClasses ?? {});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -25,10 +27,11 @@ export function useViewSettings(savedSettings) {
     setDimPast(savedSettings?.dimPast ?? false);
     setSubjectNotes(savedSettings?.subjectNotes ?? {});
     setNotesAssistant(savedSettings?.notesAssistant ?? { use: false, cloud: false });
+    setPassedClasses(savedSettings?.passedClasses ?? {});
     setReady(true);
   }, [savedSettings]);
 
   return { viewMode, setViewMode, hideLectures, setHideLectures, showAll, setShowAll, alwaysShowWeekend, setAlwaysShowWeekend,
     entryScope, setEntryScope, hiddenKinds, setHiddenKinds, subjectColors, setSubjectColors, dimPast, setDimPast,
-    subjectNotes, setSubjectNotes, notesAssistant, setNotesAssistant, ready };
+    subjectNotes, setSubjectNotes, notesAssistant, setNotesAssistant, passedClasses, setPassedClasses, ready };
 }

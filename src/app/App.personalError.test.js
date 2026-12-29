@@ -18,6 +18,8 @@ jest.mock("../lib/firebaseClient", () => ({ auth: null }));
 jest.mock("react-markdown", () => ({ children }) => <div>{children}</div>);
 jest.mock("remark-gfm", () => () => {});
 
+beforeEach(() => { window.history.replaceState(null, "", "/plan"); });
+
 test("a failed private layer keeps the university plan visible and says why", () => {
   process.env.REACT_APP_PERSONAL_SCHEDULE = "true";
   HTMLElement.prototype.scrollTo = jest.fn();

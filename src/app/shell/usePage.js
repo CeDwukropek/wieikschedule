@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 
 // The app's sections, each with its own address so that the phone's back button and shared links work.
 export const PAGES = {
-  plan: "",
+  today: "",
+  plan: "plan",
   terms: "terminy",
   absences: "nieobecnosci",
   settings: "ustawienia",
@@ -12,7 +13,7 @@ const BY_PATH = Object.fromEntries(Object.entries(PAGES).map(([page, path]) => [
 export function pageFromPath(pathname = "/") {
   const [first = "", second = ""] = pathname.replace(/^\/+|\/+$/g, "").split("/");
   const page = BY_PATH[first.toLowerCase()];
-  return page ? { page, sub: page === "plan" ? "" : second } : { page: "plan", sub: "" };
+  return page ? { page, sub: page === "plan" || page === "today" ? "" : second } : { page: "today", sub: "" };
 }
 
 export function pathFor(page, sub = "") {

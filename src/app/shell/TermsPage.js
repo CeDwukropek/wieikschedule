@@ -31,8 +31,16 @@ function TermRow({ item, today, onOpen, onState }) {
   </li>;
 }
 
+// "Najbliższe | Sesja" above the terms: the list of all terms, or the session with its exams.
+export function TermsTabs({ shown, onShow }) {
+  return <div className="terms-tabs" role="group" aria-label="Widok terminów">
+    <button type="button" aria-pressed={shown !== "sesja"} onClick={() => onShow("")}>Najbliższe</button>
+    <button type="button" aria-pressed={shown === "sesja"} onClick={() => onShow("sesja")}>Sesja</button>
+  </div>;
+}
+
 // Kolokwia, reports, entry tests and deadlines in one list: missed ones first, then this week and later.
-export default function TermsPage({ items = [], hidden = [], today, onOpen, onState, onShow, onAdd, starosta, error, onRetry, available = true }) {
+export default function TermsPage({ items = [], hidden = [], today, onOpen, onState, onShow, onAdd, starosta, error, onRetry, available = true, onTab }) {
   const [kind, setKind] = useState("all");
   const kinds = useMemo(() => {
     const seen = new Map();
@@ -52,6 +60,7 @@ export default function TermsPage({ items = [], hidden = [], today, onOpen, onSt
     <div className="page terms-page">
       <header className="page-header">
         <h1>Terminy</h1>
+        {onTab && <TermsTabs shown="" onShow={onTab} />}
         {onAdd && <button type="button" className="page-header-action" onClick={onAdd}><Plus size={16} aria-hidden="true" />Dodaj</button>}
       </header>
       {!available && <p className="page-empty">Kolokwia i terminy nie są jeszcze włączone w tej wersji aplikacji.</p>}

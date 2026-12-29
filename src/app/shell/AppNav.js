@@ -1,7 +1,8 @@
 import { pathFor } from "./usePage";
-import { CalendarDays, ListChecks, Search, Settings, Sparkles, UserX } from "lucide-react";
+import { CalendarDays, ListChecks, Search, Settings, Sparkles, Sun, UserX } from "lucide-react";
 
 const ITEMS = [
+  { page: "today", label: "Dziś", Icon: Sun },
   { page: "plan", label: "Plan", Icon: CalendarDays },
   { page: "terms", label: "Terminy", Icon: ListChecks },
   { page: "absences", label: "Nieobecności", Icon: UserX },
@@ -10,7 +11,7 @@ const ITEMS = [
 
 // The sections: a tab bar at the bottom on phones, a side menu on wide screens (which also holds search and the
 // assistant, as the phone's Plan header does).
-export default function AppNav({ page, onGo, pages = ["plan", "terms", "settings"], badges = {}, onSearch, onAssistant }) {
+export default function AppNav({ page, onGo, pages = ["today", "plan", "terms", "settings"], badges = {}, onSearch, onAssistant }) {
   const items = ITEMS.filter(item => pages.includes(item.page));
   return (
     <nav className="app-nav" aria-label="Sekcje aplikacji">

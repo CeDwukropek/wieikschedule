@@ -151,7 +151,7 @@ function groupChangeMessages({changes,people,today}){
       rows.sort((a,b)=>a.event.date.localeCompare(b.event.date));
       const first=rows[0],label=`${first.event.subject}${first.event.type?` (${first.event.type})`:''}`;
       out.push({userId:person.userId,topic:'changes',key:`g:${rows.map(row=>row.id).join(',')}`.slice(0,200),
-        payload:{title:`Zmiana w planie: ${label}`,url:'/',tag:`change-${first.event.subject}`,
+        payload:{title:`Zmiana w planie: ${label}`,url:'/plan',tag:`change-${first.event.subject}`,
           body:rows.length===1?`${dayLabel(first.event.date)}, ${hhmm(first.event.start_time)}: ${describeOverride(first)}${first.current?.reason?` · ${first.current.reason}`:''}`
             :`Starosta zmienił ${rows.length} zajęć, od ${dayLabel(first.event.date)}: ${describeOverride(first)}`}});
     }

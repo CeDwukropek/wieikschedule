@@ -36,6 +36,7 @@ beforeAll(() => {
   HTMLElement.prototype.scrollTo = jest.fn();
   HTMLElement.prototype.scrollIntoView = jest.fn();
 });
+beforeEach(() => { window.history.replaceState(null, "", "/plan"); });
 afterEach(() => { delete process.env.REACT_APP_PLAN_ITEMS; delete global.fetch; });
 
 test("a guest sees the group's entries, a Sunday entry opens the weekend and details are one click away", async () => {
@@ -61,7 +62,7 @@ test("a guest sees the group's entries, a Sunday entry opens the weekend and det
   fireEvent.click(screen.getByRole("link", { name: "Terminy" }));
   expect(screen.getByRole("heading", { name: "Terminy", level: 1 })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/terminy");
-  window.history.replaceState(null, "", "/");
+  window.history.replaceState(null, "", "/plan");
 });
 
 test("without the flag no entries are requested and the week stays at five days", () => {
