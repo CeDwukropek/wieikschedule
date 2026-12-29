@@ -22,7 +22,8 @@ test("the app connects floating navigation to day view, settings and AI", async 
   expect(screen.getByRole("button", { name: "Wróć do dzisiaj" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Co oglądasz: Mój plan, dzień/ })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Otwórz menu" }));
-  expect(screen.getByRole("dialog", { name: "Menu i ustawienia" })).toBeInTheDocument();
+  // The settings panel is its own file; the first open waits for it.
+  expect(await screen.findByRole("dialog", { name: "Menu i ustawienia" })).toBeInTheDocument();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Otwórz AI chat" }));

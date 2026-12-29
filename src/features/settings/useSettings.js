@@ -1,8 +1,16 @@
 import { useEffect, useState, useRef } from "react";
-import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { useGuestId } from "../auth/useGuestId";
 import { useFirebaseAuth } from "../auth/useFirebaseAuth";
-import { db } from "../../lib/firebaseClient";
+import { cloudSettingsAvailable, loadFirestore, loadedFirestore } from "../../lib/firebaseClient";
+
+// Runs with Firestore at once when it is loaded, else once it is; the returned function cancels a pending run.
+function withFirestore(run, onError) {
+  const ready = loadedFirestore();
+  if (ready) { run(ready); return () => {}; }
+  let cancelled = false;
+  loadFirestore().then(loaded => { if (!cancelled && loaded) run(loaded); }, error => { if (!cancelled) onError(error); });
+  return () => { cancelled = true; };
+}
 
 function readSettings(key) {
   try {
@@ -54,6 +62,8 @@ export function useSettings() {
   const uid = authLoading ? readLastAccount() : user?.uid;
   const settingsKey = `wieikschedule.${uid || guestId}.settings`;
   useEffect(() => { if (!authLoading) storeLastAccount(user?.uid); }, [authLoading, user?.uid]);
+  // An account is (or is being) restored: start loading Firestore while Firebase restores the session.
+  useEffect(() => { if (uid && isConfigured) loadFirestore().catch(() => {}); }, [uid, isConfigured]);
   const [hydration, setHydration] = useState(() => ({
     key: settingsKey, settings: readSettings(settingsKey) || {}, ready: false,
   }));
@@ -61,15 +71,18 @@ export function useSettings() {
   useEffect(() => {
     if (authLoading) return;
     const local = readSettings(settingsKey) || {};
-    if (!uid || !isConfigured || !db) {
+    if (!uid || !isConfigured || !cloudSettingsAvailable) {
       setHydration({ key: settingsKey, settings: local, ready: true });
       return;
     }
 
     setHydration({ key: settingsKey, settings: local, ready: false });
     let hydrated = false;
+    let unsubscribe = () => {};
+    // A failed initial read must not allow defaults to overwrite cloud sets.
+    const failed = error => console.error("Failed to load settings from Firestore:", error);
     // A cached snapshot cannot establish whether another device has newer settings.
-    return onSnapshot(doc(db, "userSettings", uid), { includeMetadataChanges: true }, snapshot => {
+    const cancel = withFirestore(({ db, doc, onSnapshot }) => { unsubscribe = onSnapshot(doc(db, "userSettings", uid), { includeMetadataChanges: true }, snapshot => {
       if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
       const remote = snapshot.exists() ? snapshot.data()?.settings : null;
       if (remote) storeCloudSignature(uid, serializeSettings(cloudPart(remote)));
@@ -85,10 +98,8 @@ export function useSettings() {
         }
       }
       setHydration({ key: settingsKey, settings, ready: true });
-    }, error => {
-      // A failed initial read must not allow defaults to overwrite cloud sets.
-      console.error("Failed to load settings from Firestore:", error);
-    });
+    }, failed); }, failed);
+    return () => { cancel(); unsubscribe(); };
   }, [authLoading, uid, isConfigured, settingsKey]);
 
   return {
@@ -114,7 +125,7 @@ export function usePersistSettings(settings, enabled = true) {
       const serialized = serializeSettings(settings);
       try {
         localStorage.setItem(settingsKey, serialized);
-        if (!uid || !isConfigured || !db) {
+        if (!uid || !isConfigured || !cloudSettingsAvailable) {
           lastSavedSignatureRef.current = signature;
           return;
         }
@@ -125,14 +136,13 @@ export function usePersistSettings(settings, enabled = true) {
           return;
         }
         // Replace the settings map so deleting sets also removes them remotely.
-        setDoc(doc(db, "userSettings", uid), {
+        const failed = error => console.error("Failed to save cloud settings:", error);
+        withFirestore(({ db, doc, setDoc, serverTimestamp }) => setDoc(doc(db, "userSettings", uid), {
           settings: cloud, updatedAt: serverTimestamp(),
         }).then(() => {
           storeCloudSignature(uid, cloudSignature);
           lastSavedSignatureRef.current = signature;
-        }).catch(error => {
-          console.error("Failed to save cloud settings:", error);
-        });
+        }).catch(failed), failed);
       } catch (error) {
         console.error("Failed to save settings:", error);
       }

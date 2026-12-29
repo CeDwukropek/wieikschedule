@@ -116,7 +116,7 @@ test("manual refresh prevents duplicate requests and reports failure", async () 
   expect(await screen.findByText("Plan jest aktualny")).toBeInTheDocument();
 });
 
-test("the same navigation opens chat with history expanded and keeps its side buttons", () => {
+test("the same navigation opens chat with history expanded and keeps its side buttons", async () => {
   const chat = { ...useChatbot(), input: "Kiedy mam zajęcia?", canSend: true };
   useChatbot.mockReturnValue(chat);
   render(<FloatingMenu {...createProps()} />);
@@ -128,7 +128,8 @@ test("the same navigation opens chat with history expanded and keeps its side bu
   expect(screen.getByRole("navigation")).toBe(navigation);
   expect(screen.getByRole("button", { name: "Wróć do nawigacji planu" })).toBe(leftButton);
   expect(screen.getByRole("button", { name: "Wyślij wiadomość" })).toBe(rightButton);
-  expect(screen.getByRole("region", { name: "Rozmowa z AI" })).toBeInTheDocument();
+  // The chat panel is its own file; the first open waits for it.
+  expect(await screen.findByRole("region", { name: "Rozmowa z AI" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Zwiń chat" })).toHaveAttribute("aria-expanded", "true");
   expect(chat.sendMessage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Wyślij wiadomość" }));

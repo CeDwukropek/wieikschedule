@@ -25,11 +25,14 @@ async function pages(query){
 }
 async function loadPlan(ctx,selection,{includeCancelled=false}={}){
   const faculties=[...new Set([selection.faculty,'all',...(selection.external||[]).map(item=>item.faculty)])];
-  const source=await pages(ctx.db.from('events').select(FIELDS).in('faculty',faculties)
-    .or('status.is.null,status.eq.aktywne,status.eq.wolne').order('id'));
-  const overrides=await schedule.listOverrides(ctx),byId=new Map(overrides.map(row=>[row.event_id,row]));
-  const additions=await pages(ctx.db.from('user_added_events').select('event_id').eq('user_id',ctx.userId)
-    .eq('schedule_name',selection.faculty).eq('status','active').order('id'));
+  // Three independent reads at once rather than one after another.
+  const [source,overrides,additions]=await Promise.all([
+    pages(ctx.db.from('events').select(FIELDS).in('faculty',faculties)
+      .or('status.is.null,status.eq.aktywne,status.eq.wolne').order('id')),
+    schedule.listOverrides(ctx),
+    pages(ctx.db.from('user_added_events').select('event_id').eq('user_id',ctx.userId)
+      .eq('schedule_name',selection.faculty).eq('status','active').order('id'))]);
+  const byId=new Map(overrides.map(row=>[row.event_id,row]));
   const added=new Set(additions.map(row=>row.event_id)),merged=new Map(source.map(row=>[row.id,row]));
   for(const override of overrides)if(override.events&&faculties.includes(override.events.faculty))merged.set(override.event_id,override.events);
   const events=[...merged.values()].flatMap(row=>{

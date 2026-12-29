@@ -1,6 +1,5 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: String(process.env.REACT_APP_FIREBASE_API_KEY || "").trim(),
@@ -18,17 +17,41 @@ const isFirebaseConfigured = requiredKeys.every((key) =>
   Boolean(firebaseConfig[key]),
 );
 
+let app = null;
 let auth = null;
 let googleProvider = null;
-let db = null;
 
 if (isFirebaseConfigured) {
-  const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+  app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   auth = getAuth(app);
-  // Staging keeps the existing Firebase login, but never reads/writes cloud settings.
-  db = process.env.REACT_APP_LOCAL_STAGING === "true" ? null : getFirestore(app);
   googleProvider = new GoogleAuthProvider();
   googleProvider.setCustomParameters({ prompt: "select_account" });
 }
 
-export { auth, db, googleProvider, isFirebaseConfigured };
+// Staging keeps the existing Firebase login, but never reads/writes cloud settings.
+const cloudSettingsAvailable = isFirebaseConfigured && process.env.REACT_APP_LOCAL_STAGING !== "true";
+
+// Firestore (about 230 KB) holds only a signed-in person's settings, so guests never download it: it is loaded
+// the first time an account needs it. Once loaded, loadedFirestore() hands it out without waiting.
+let firestore = null;
+let firestoreRequest = null;
+function loadedFirestore() {
+  return firestore;
+}
+function loadFirestore() {
+  if (!cloudSettingsAvailable) return Promise.resolve(null);
+  if (firestore) return Promise.resolve(firestore);
+  if (!firestoreRequest) {
+    firestoreRequest = import("firebase/firestore").then(module => {
+      const { doc, onSnapshot, serverTimestamp, setDoc, getFirestore } = module;
+      firestore = { db: getFirestore(app), doc, onSnapshot, serverTimestamp, setDoc };
+      return firestore;
+    }).catch(error => {
+      firestoreRequest = null;
+      throw error;
+    });
+  }
+  return firestoreRequest;
+}
+
+export { auth, googleProvider, isFirebaseConfigured, cloudSettingsAvailable, loadFirestore, loadedFirestore };
