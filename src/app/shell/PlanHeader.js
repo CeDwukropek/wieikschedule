@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ChevronDown, Search, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronDown, Search, Sparkles, Undo2 } from "lucide-react";
 import { kindOf, countdown } from "../../features/plan-items/planItemLogic";
 
 // Top of the Plan page: what is shown, search and the assistant, then the week/day navigation and the next term.
@@ -114,7 +114,7 @@ export function PlanDateBar({ viewMode, weekNavigation = {}, dayNavigation = {} 
         aria-label={`${nav.label || ""}${nav.current ? (isWeek ? ", bieżący tydzień" : ", dzisiaj") : (isWeek ? ". Wróć do bieżącego tygodnia" : ". Wróć do dzisiaj")}`}>
         <span className={`plan-date-bar-dot ${nav.current ? "is-current" : ""}`} aria-hidden="true" />
         {nav.label}
-        {!nav.current && <span className="plan-date-bar-today" aria-hidden="true">Dziś</span>}
+        {!nav.current && <Undo2 size={15} className="plan-date-bar-today" aria-hidden="true" />}
       </button>
       <button type="button" onClick={nav.next} disabled={!nav.canNext} aria-label={isWeek ? "Następny tydzień" : "Następny dzień"}>
         <ChevronRight size={22} aria-hidden="true" />

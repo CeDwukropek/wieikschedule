@@ -98,7 +98,6 @@ const WeekView = forwardRef(function WeekView(
 
   return (
     <div className="week-overview">
-      <p className="week-overview-hint">Cały tydzień <span>· Kliknij zajęcia, aby zobaczyć szczegóły{onCreateAt ? "; kliknij lub przeciągnij po wolnym miejscu, aby dodać termin" : ""}</span></p>
       <div ref={ref} className="week-grid" style={{"--week-days": DAYS.length, gridTemplateRows: `auto auto ${hasStrip ? "auto " : ""}repeat(${totalSlots}, var(--week-slot-height))`}}
         aria-label={`Plan od poniedziałku do ${DAYS.length > 5 ? "niedzieli" : "piątku"}, od 7:00 do 22:00`}>
         {/* Header row - Day names */}
