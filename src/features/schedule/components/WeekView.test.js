@@ -26,7 +26,8 @@ test('a compact occurrence opens full details with direct actions', async () => 
   const trigger = screen.getByRole('button', {name: /Modelowanie.*Pokaż szczegóły/});
   trigger.focus();fireEvent.click(trigger);
   const dialog = screen.getByRole('dialog', {name: event.title});
-  expect(dialog).toHaveTextContent('19 października 2026');
+  expect(dialog).toHaveTextContent('pon., 19.10');
+  expect(screen.getByLabelText('poniedziałek, 19 października 2026, 07:30–09:00')).toBeInTheDocument();
   expect(dialog).toHaveTextContent('07:30–09:00');
   expect(dialog).toHaveTextContent('A-101');
   expect(dialog).toHaveTextContent('Jan Kowalski');

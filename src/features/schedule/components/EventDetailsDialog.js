@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Clock, MapPin, Users, UserRound, CalendarDays, CalendarPlus, GraduationCap, Tag } from 'lucide-react';
+import { X, Clock, MapPin, UserRound, CalendarPlus } from 'lucide-react';
 import { splitTeacherDisplay } from '../logic/teacherDisplay';
 import { eventSubject } from './EventCard';
 import ClassPlanActions from '../../my-plan/ClassPlanActions';
@@ -50,8 +50,11 @@ export default function EventDetailsDialog({ ev, subjects, date, onClose, planAc
       onCancel={event => {event.preventDefault();if (!busy) onClose();}}
       onClick={event => {if (event.target === event.currentTarget && !busy) onClose();}}>
       <section className="event-details-content">
+        <div className="sheet-grip" aria-hidden="true" />
         <header className="event-details-header">
-          <div>
+          <span className={`event-details-swatch ${subject.color?.startsWith('#') ? '' : subject.color || ''}`}
+            style={subject.color?.startsWith('#') ? { background: subject.color } : undefined} aria-hidden="true" />
+          <div className="event-details-heading">
             {ev.ghost && <p className="event-details-eyebrow">Oryginalny termin uczelni</p>}
             {/* The subject's name opens all its classes across groups. */}
             <h2 id={titleId}>{onBrowse && (ev.title || subject.name) ? <button type="button" className="event-details-title-link"
@@ -59,6 +62,8 @@ export default function EventDetailsDialog({ ev, subjects, date, onClose, planAc
               onClick={() => { onClose(); onBrowse({ subject: ev.title || subject.name, plan: ev.plan || ev._sourceScheduleId }); }}>{subject.name}</button>
               : subject.name}</h2>
             {onBrowse && <span id={`${titleId}-hint`} hidden>Pokaż wszystkie zajęcia z przedmiotu</span>}
+            <p className="event-details-subline">{[ev.type, ev.groups?.length ? ev.groups.join(', ') : 'Wszystkie grupy', ev.plan && `Plan ${ev.plan}`]
+              .filter(Boolean).join(' · ')}</p>
           </div>
           <button type="button" className="event-details-close" aria-label="Zamknij szczegóły zajęć" disabled={busy} onClick={onClose}><X size={20}/></button>
         </header>
@@ -70,23 +75,20 @@ export default function EventDetailsDialog({ ev, subjects, date, onClose, planAc
           {ev.personal_override && !ev.ghost && <span className="event-details-personal">Zmienione u mnie</span>}
           {ev._isExternal && <span>Plan {ev._sourceScheduleId}</span>}
         </div>}
-        <dl className="event-details-list">
-          {ev.type && <div><dt title="Rodzaj"><Tag size={17} aria-hidden="true"/><span className="sr-only">Rodzaj</span></dt><dd>{ev.type}</dd></div>}
-          {!changing && <>
-          <div><dt title="Data"><CalendarDays size={17} aria-hidden="true"/><span className="sr-only">Data</span></dt><dd>{date.toLocaleDateString('pl-PL', {weekday:'long',day:'numeric',month:'long',year:'numeric'})}</dd></div>
-          <div><dt title="Godzina"><Clock size={17} aria-hidden="true"/><span className="sr-only">Godzina</span></dt><dd>{ev.start}–{ev.end}</dd></div>
-          {/* An instructor or a room opens their plan across all plans. */}
-          <div><dt title="Sala"><MapPin size={17} aria-hidden="true"/><span className="sr-only">Sala</span></dt><dd>{ev.room ? (onBrowse ? <button type="button" className="event-details-browse"
-            onClick={() => { onClose(); onBrowse({ room: ev.room }); }} aria-label={`Sala ${ev.room}: pokaż plan sali`}>{ev.room}</button> : ev.room) : 'Nie podano'}</dd></div>
+        {!changing && <dl className="event-details-tiles">
+          <div><dt><Clock size={15} aria-hidden="true"/>{date.toLocaleDateString('pl-PL', {weekday:'short',day:'numeric',month:'numeric'})}</dt>
+            <dd className="event-details-tile-main" aria-label={`${date.toLocaleDateString('pl-PL', {weekday:'long',day:'numeric',month:'long',year:'numeric'})}, ${ev.start}–${ev.end}`}>{ev.start}–{ev.end}</dd></div>
+          {/* A room or an instructor opens their plan across all plans. */}
+          <div><dt><MapPin size={15} aria-hidden="true"/>Sala</dt>
+            <dd className="event-details-tile-main">{ev.room ? (onBrowse ? <button type="button" className="event-details-browse"
+              onClick={() => { onClose(); onBrowse({ room: ev.room }); }} aria-label={`Sala ${ev.room}: pokaż plan sali`}>{ev.room}</button> : ev.room) : 'Nie podano'}</dd></div>
+        </dl>}
+        {!changing && <dl className="event-details-list">
           <div><dt title="Prowadzący"><UserRound size={17} aria-hidden="true"/><span className="sr-only">Prowadzący</span></dt><dd>{teachers.length ? teachers.map(teacher => onBrowse
             ? <button key={teacher} type="button" className="event-details-browse" onClick={() => { onClose(); onBrowse({ teacher }); }}
               aria-label={`${teacher}: pokaż plan prowadzącego`}>{teacher}</button>
             : <span key={teacher}>{teacher}</span>) : 'Nie podano'}</dd></div>
-          </>}
-          {/* Classes seen in an instructor's, a room's or the free-rooms view come from other plans. */}
-          {ev.plan && <div><dt title="Kierunek"><GraduationCap size={17} aria-hidden="true"/><span className="sr-only">Kierunek</span></dt><dd>{ev.plan}</dd></div>}
-          <div><dt title="Grupa"><Users size={17} aria-hidden="true"/><span className="sr-only">Grupa</span></dt><dd>{ev.groups?.length ? ev.groups.join(', ') : 'Wszystkie grupy'}</dd></div>
-        </dl>
+        </dl>}
         {entryForm ? <section className="event-details-actions" aria-label={entryForm.type === 'edit' ? 'Edycja terminu' : 'Nowy termin na tych zajęciach'}>
           <h3 className="plan-item-form-title">{entryForm.type === 'edit' ? `Edycja: ${entryForm.item.title}` : 'Nowy termin'}</h3>
           <PlanItemForm source={entryForm} actions={itemActions} onDone={() => setEntryForm(null)} onCancel={() => setEntryForm(null)}/>

@@ -247,6 +247,30 @@
 .event-details-actions button:disabled, .event-details-close:disabled { opacity: .5; cursor: wait; }
 .event-details-dialog button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 .event-details-error { margin-top: 12px; font-size: 13px; color: #fda4af; }
+/* Class details: a sheet from the bottom on phones, a panel on the right on wide screens. */
+.event-details-dialog .sheet-grip { display: none; width: 40px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: #404040; }
+.event-details-header { align-items: center; }
+.event-details-swatch { flex: 0 0 auto; align-self: stretch; width: 5px; border-radius: 3px; }
+.event-details-swatch:not([class*="bg-"]):not([style]) { background: #525252; }
+.event-details-heading { flex: 1; min-width: 0; }
+.event-details-subline { margin-top: 3px; font-size: 13px; color: #a3a3a3; }
+.event-details-header + .event-details-badges { margin: 12px 0 0; }
+.event-details-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.event-details-tiles > div { min-width: 0; padding: 10px 12px; border-radius: 12px; background: #222; }
+.event-details-tiles dt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #a3a3a3; }
+.event-details-tile-main { margin-top: 3px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.event-details-tile-main .event-details-browse { font: inherit; }
+.event-details-tiles + .event-details-list { margin-top: 14px; }
+@media (max-width: 639px) {
+  .event-details-dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; border-width: 1px 0 0;
+    max-height: 90dvh; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .event-details-dialog .sheet-grip { display: block; }
+  .event-details-dialog .event-details-content { padding-top: 10px; }
+}
+@media (min-width: 1024px) {
+  .event-details-dialog { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: 420px; border-radius: 18px 0 0 18px; border-width: 0 0 0 1px; }
+  .event-details-dialog::backdrop { background: rgba(0,0,0,.35); }
+}
 
 /* Private changes of one class (inside the details dialog) */
 .plan-original { color: #fcd34d !important; }
