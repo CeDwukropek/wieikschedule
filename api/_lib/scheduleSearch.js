@@ -5,7 +5,7 @@ function normalize(value) {
     .replace(/ł/g,'l').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
 }
 function stem(word) {
-  for(const ending of ['ami','ach','ego','emu','ych','ich','iem','ow','ie','ia','em','om','ym','im','a','i','y','u','e']) {
+  for(const ending of ['ami','ach','ego','emu','ych','ich','iem','ii','ow','ie','ia','em','om','ym','im','a','i','y','u','e']) {
     if(word.endsWith(ending)&&word.length-ending.length>=4)return word.slice(0,-ending.length);
   }
   return word;

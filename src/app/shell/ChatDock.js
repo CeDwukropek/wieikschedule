@@ -27,6 +27,7 @@ export default function ChatDock({ open, onClose, chatState, prompt, onPromptUse
     entriesEnabled = false,
     onConfirmEntries,
     onConfirmGroupChanges,
+    onConfirmAbsences,
     onDrafts,
   } = chatState || {};
   const [isChatWindowOpen, setIsChatWindowOpen] = useState(true);
@@ -182,6 +183,7 @@ export default function ChatDock({ open, onClose, chatState, prompt, onPromptUse
             slotErrors={slotErrors}
             onConfirmEntries={entriesEnabled ? onConfirmEntries : undefined}
             onConfirmGroupChanges={onConfirmGroupChanges}
+            onConfirmAbsences={onConfirmAbsences}
             onDrafts={onDrafts}
             large={chatLarge}
             onToggleLarge={() => setChatLarge((previous) => !previous)}

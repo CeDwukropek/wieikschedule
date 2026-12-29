@@ -82,11 +82,39 @@ test('loadPlan keeps cancelled rows only for calendar mirrors',async()=>{
   const source=[row('a','2026-10-05','L1'),row('b','2026-10-06','L1')];
   for(const item of source){delete item.is_added;delete item.override_revision;delete item.override_action;}
   const ctx={userId:'u',db:fakeDb({events:source,user_added_events:[],
-    schedule_overrides:[{event_id:'b',action:'cancel',patch:{},revision:3,events:source[1]}]})};
+    schedule_overrides:[{event_id:'b',action:'cancel',patch:{},revision:3,events:source[1]}],group_schedule_overrides:[]})};
   assert.deepEqual((await loadPlan(ctx,selection)).events.map(item=>item.id),['a']);
   assert.equal((await loadPlan(ctx,selection)).events[0].override_action,undefined);
   const mirror=await loadPlan(ctx,selection,{includeCancelled:true});
   assert.deepEqual(mirror.events.map(item=>[item.id,item.override_action,item.override_revision]),[['a',null,0],['b','cancel',3]]);
+});
+test('loadPlan applies a starosta\'s change for the group under one\'s own private change, as the app does',async()=>{
+  const source=['moved','gone','mine','both','plain'].map((id,index)=>row(id,`2026-10-0${index+1}`,'L1'));
+  for(const item of source){delete item.is_added;delete item.override_revision;delete item.override_action;}
+  const group=[
+    {event_id:'moved',action:'modify',patch:{date:'2026-10-20',room:'A1'},reason:'Prowadzący chory',revision:2},
+    {event_id:'gone',action:'cancel',patch:{},reason:null,revision:1},
+    {event_id:'mine',action:'cancel',patch:{},reason:null,revision:1},
+    {event_id:'both',action:'modify',patch:{room:'B2',start_time:'09:15:00'},reason:null,revision:1}];
+  const ctx={userId:'u',db:fakeDb({events:source,user_added_events:[],group_schedule_overrides:group,schedule_overrides:[
+    {event_id:'mine',action:'modify',patch:{room:'C3'},revision:1,events:source[2]},
+    {event_id:'both',action:'modify',patch:{room:'D4'},revision:1,events:source[3]}]})};
+  const plan=await loadPlan(ctx,selection);
+  const byId=Object.fromEntries(plan.events.map(item=>[item.id,item]));
+  // Cancelled for the group: gone. Changed privately as well: one's own change wins and the class stays.
+  assert.deepEqual(plan.events.map(item=>item.id).sort(),['both','mine','moved','plain']);
+  assert.equal(byId.moved.date,'2026-10-20');assert.equal(byId.moved.room,'A1');
+  assert.deepEqual(byId.moved.group_change,{action:'modify',reason:'Prowadzący chory',revision:2});
+  assert.equal(byId.mine.room,'C3');
+  assert.equal(byId.both.room,'D4');assert.equal(byId.both.start_time,'09:15:00');
+  assert.equal(byId.plain.group_change,undefined);
+  const mirror=await loadPlan(ctx,selection,{includeCancelled:true});
+  assert.ok(!mirror.events.some(item=>item.id==='gone'));
+  const feed=await sync.buildFeed(ctx,selection,window,async()=>mirror,async()=>[]);
+  const moved=feed.events.find(item=>item.event_id==='moved');
+  assert.equal(moved.status,'scheduled');assert.equal(moved.date,'2026-10-20');
+  assert.deepEqual(moved.group_change,{action:'modify',reason:'Prowadzący chory',revision:2});
+  assert.equal('group_change' in feed.events.find(item=>item.event_id==='plain'),false);
 });
 test('invalid link tokens are rejected before any database access',async()=>{
   let touched=false;
@@ -209,19 +237,20 @@ test('a link lists and declines only the previews it created',async()=>{
 });
 test('feed fingerprint changes only with plan versions, private rows, selection or range',async()=>{
   const state={versions:[{faculty:'EiAs3',version:4},{faculty:'all',version:1}],overrides:[{event_id:EVENT,action:'modify',revision:1}],added:[],
-    group:[],own:[],states:[],preferences:null};
+    group:[],own:[],states:[],preferences:null,groupChanges:[]};
   const db=chainDb({timetable_versions:()=>({data:state.versions,error:null}),
     plan_item_preferences:()=>({data:state.preferences,error:null}),
     schedule_overrides:()=>({data:state.overrides,error:null}),user_added_events:()=>({data:state.added,error:null}),
     plan_items:query=>({data:query.ops.some(op=>op[0]==='eq'&&op[1]==='scope')?state.group:state.own,error:null}),
-    plan_item_state:()=>({data:state.states,error:null})});
+    plan_item_state:()=>({data:state.states,error:null}),group_schedule_overrides:()=>({data:state.groupChanges,error:null})});
   const ctx={db,userId:'u'},print=(scope=selection,range=window)=>sync.feedFingerprint(ctx,scope,range);
   const first=await print();
   assert.match(first,/^[0-9a-f]{32}$/);
   assert.equal(await print(),first);
   assert.deepEqual(db.calls.find(call=>call.table==='timetable_versions').ops.find(([name])=>name==='in'),['in','faculty',['EiAs3','all']]);
   const own=call=>call.ops.some(op=>op[0]==='eq'&&['user_id','owner_id'].includes(op[1])&&op[2]==='u');
-  assert.ok(db.calls.filter(call=>!['timetable_versions','plan_items'].includes(call.table)).every(own));
+  assert.ok(db.calls.filter(call=>!['timetable_versions','plan_items','group_schedule_overrides'].includes(call.table)).every(own));
+  assert.deepEqual(db.calls.find(call=>call.table==='group_schedule_overrides').ops.find(([name])=>name==='in'),['in','faculty',['EiAs3','all']]);
   const items=db.calls.filter(call=>call.table==='plan_items').slice(0,2);
   assert.ok(items.some(own));
   assert.deepEqual(items.find(call=>!own(call)).ops.find(([name])=>name==='in'),['in','faculty',['EiAs3']]);
@@ -229,6 +258,10 @@ test('feed fingerprint changes only with plan versions, private rows, selection 
     ()=>{state.versions=[{faculty:'EiAs3',version:5},{faculty:'all',version:1}];},
     ()=>{state.overrides=[{event_id:EVENT,action:'modify',revision:2}];},
     ()=>{state.added=[{event_id:EVENT}];},
+    // A starosta's change for the group, a new revision of it and its undo.
+    ()=>{state.groupChanges=[{event_id:EVENT,revision:1}];},
+    ()=>{state.groupChanges=[{event_id:EVENT,revision:2}];},
+    ()=>{state.groupChanges=[];},
     ()=>{state.group=[{id:'g1',revision:1}];},
     ()=>{state.group=[{id:'g1',revision:2}];},
     ()=>{state.own=[{id:'p1',revision:1}];},

@@ -1,5 +1,6 @@
 "use strict";
 const schedule=require('./schedule');
+const {groupChangesOf,effectiveRow}=require('./groupEffective');
 const {normalize,eventKind,resolveSubject,belongsToPlan,externalEvent,missingGroups,KINDS}=require('./scheduleSearch');
 const FIELDS='id,faculty,date,start_time,duration_min,subject,instructor,room,group,type,status';
 const SEMANTIC_TOOLS=['schedule.find_subjects','schedule.get_next_occurrence','schedule.get_my_schedule','schedule.find_makeup_options'];
@@ -25,21 +26,25 @@ async function pages(query){
 }
 async function loadPlan(ctx,selection,{includeCancelled=false}={}){
   const faculties=[...new Set([selection.faculty,'all',...(selection.external||[]).map(item=>item.faculty)])];
-  // Three independent reads at once rather than one after another.
-  const [source,overrides,additions]=await Promise.all([
+  // Four independent reads at once rather than one after another.
+  const [source,overrides,additions,groupChanges]=await Promise.all([
     pages(ctx.db.from('events').select(FIELDS).in('faculty',faculties)
       .or('status.is.null,status.eq.aktywne,status.eq.wolne').order('id')),
     schedule.listOverrides(ctx),
     pages(ctx.db.from('user_added_events').select('event_id').eq('user_id',ctx.userId)
-      .eq('schedule_name',selection.faculty).eq('status','active').order('id'))]);
-  const byId=new Map(overrides.map(row=>[row.event_id,row]));
+      .eq('schedule_name',selection.faculty).eq('status','active').order('id')),
+    groupChangesOf(ctx.db,faculties)]);
+  const byId=new Map(overrides.map(row=>[row.event_id,row])),groupById=new Map(groupChanges.map(row=>[row.event_id,row]));
   const added=new Set(additions.map(row=>row.event_id)),merged=new Map(source.map(row=>[row.id,row]));
   for(const override of overrides)if(override.events&&faculties.includes(override.events.faculty))merged.set(override.event_id,override.events);
   const events=[...merged.values()].flatMap(row=>{
     const override=byId.get(row.id);
-    if((override?.action==='cancel'&&!includeCancelled)||!['aktywne','wolne'].includes(row.status??'aktywne'))return [];
-    // Calendar mirrors keep cancelled rows so a private cancellation can be shown and restored.
-    return [{...row,...(override?.patch||{}),is_added:added.has(row.id),override_revision:override?.revision||0,
+    if(!['aktywne','wolne'].includes(row.status??'aktywne'))return [];
+    // Calendar mirrors keep privately cancelled rows so the cancellation can be shown and restored. A class the
+    // starosta cancelled for the group is gone, as in the app.
+    const effective=effectiveRow(row,override,groupById.get(row.id),{includeCancelled});
+    if(!effective)return [];
+    return [{...effective,is_added:added.has(row.id),override_revision:override?.revision||0,
       ...(includeCancelled?{override_action:override?.action||null}:{})}];
   }).sort((a,b)=>a.date.localeCompare(b.date)||a.start_time.localeCompare(b.start_time)||a.id.localeCompare(b.id));
   const dates=[...source,...events].filter(row=>row.faculty===selection.faculty||externalEvent(row,selection)).map(row=>row.date).sort();
@@ -68,7 +73,11 @@ function describe(row){
   const end=minutes(row.start_time)+row.duration_min;
   const endTime=String(Math.floor(end/60)%24).padStart(2,'0')+':'+String(Math.floor(end%60)).padStart(2,'0');
   const day=new Intl.DateTimeFormat('pl-PL',{weekday:'long',timeZone:'Europe/Warsaw'}).format(new Date(row.date+'T12:00:00Z'));
-  return `${row.subject} — ${row.date} (${day}), ${String(row.start_time).slice(0,5)}–${endTime}, ${row.type||'zajęcia'}, grupa ${row.group||'wszystkie'}, sala ${row.room||'nie podano'}${row.instructor?', prowadzący: '+row.instructor:''}`;
+  return `${row.subject} — ${row.date} (${day}), ${String(row.start_time).slice(0,5)}–${endTime}, ${row.type||'zajęcia'}, grupa ${row.group||'wszystkie'}, sala ${row.room||'nie podano'}${row.instructor?', prowadzący: '+row.instructor:''}${groupNote(row,', ')}`;
+}
+// A starosta's change shown with the class, so the agent can say why the term differs from the university plan.
+function groupNote(row,prefix){
+  return row.group_change?.action==='modify'?`${prefix}zmienione przez starostę${row.group_change.reason?' ('+row.group_change.reason+')':''}`:'';
 }
 function minutes(value){const parts=value.split(':').map(Number);return parts[0]*60+parts[1]+(parts[2]||0)/60;}
 function planMessage(rows,kind,excluded){
@@ -78,7 +87,7 @@ function planMessage(rows,kind,excluded){
     if(!days.has(row.date))days.set(row.date,[]);
     const end=minutes(row.start_time)+row.duration_min;
     const endTime=String(Math.floor(end/60)%24).padStart(2,'0')+':'+String(Math.floor(end%60)).padStart(2,'0');
-    days.get(row.date).push(`- **${row.start_time.slice(0,5)}–${endTime}** — ${row.subject}\n  ${row.type||'Zajęcia'} · grupa ${row.group||'wszystkie'} · sala ${row.room||'nie podano'}${row.instructor?' · '+row.instructor:''}`);
+    days.get(row.date).push(`- **${row.start_time.slice(0,5)}–${endTime}** — ${row.subject}\n  ${row.type||'Zajęcia'} · grupa ${row.group||'wszystkie'} · sala ${row.room||'nie podano'}${row.instructor?' · '+row.instructor:''}${groupNote(row,' · ')}`);
   }
   return heading+'\n\n'+[...days].map(([date,events])=>{
     const day=new Intl.DateTimeFormat('pl-PL',{weekday:'long',timeZone:'Europe/Warsaw'}).format(new Date(date+'T12:00:00Z'));
@@ -88,8 +97,12 @@ function planMessage(rows,kind,excluded){
 function conflict(a,b){return a.date===b.date&&a.id!==b.id&&minutes(a.start_time)<minutes(b.start_time)+b.duration_min&&minutes(b.start_time)<minutes(a.start_time)+a.duration_min;}
 async function queryPlan(ctx,selection,name,args,now=new Date(),load=loadPlan){
   if(!SEMANTIC_TOOLS.includes(name))schedule.fail(422,'UNKNOWN_TOOL','Nieznane narzędzie.');
-  schedule.keys(args,name==='schedule.find_subjects'?['query','kind']:name==='schedule.get_my_schedule'?['date_from','date_to','limit','offset','kind','exclude_kinds']:['query','kind','date_from','date_to']);
-  if(name!=='schedule.get_my_schedule')schedule.text(args.query,256,true);
+  schedule.keys(args,name==='schedule.find_subjects'?['query','kind']:name==='schedule.get_my_schedule'?['date_from','date_to','limit','offset','kind','exclude_kinds']
+    :name==='schedule.find_makeup_options'?['query','kind','date_from','date_to','missed_event_id']:['query','kind','date_from','date_to']);
+  // A makeup for a missed class may name that class instead of the subject.
+  const missedId=name==='schedule.find_makeup_options'?args.missed_event_id:undefined;
+  if(missedId!==undefined)schedule.uuid(missedId);
+  if(name!=='schedule.get_my_schedule')schedule.text(args.query,256,missedId===undefined);
   if(args.kind!==undefined)schedule.text(args.kind,32,true);
   const excluded=args.exclude_kinds??[];
   if(name==='schedule.get_my_schedule'&&((args.kind!==undefined&&!KINDS.includes(args.kind))||
@@ -99,15 +112,25 @@ async function queryPlan(ctx,selection,name,args,now=new Date(),load=loadPlan){
   const bounds=['schedule.get_my_schedule','schedule.find_makeup_options'].includes(name)?data.bounds:(data.primary_bounds||data.bounds);
   const common={faculty:selection.faculty,groups:selection.groups,timezone:'Europe/Warsaw',available_range:bounds};
   if(!data.source.some(row=>row.faculty===selection.faculty))return {...common,status:'data_unavailable',message:'Brak danych wybranego planu. Nie mogę potwierdzić terminu ani braku zajęć.'};
-  let subject;
-  if(name!=='schedule.get_my_schedule'){
+  let subject,missed=null;
+  if(missedId!==undefined){
+    missed=data.events.find(row=>row.id===missedId&&belongsToPlan(row,selection));
+    if(!missed)return {...common,status:'missed_class_not_found',message:'Tych zajęć nie ma w Twoim planie. Wskaż je ponownie.'};
+    const kind=eventKind(missed.type);
+    subject={status:'resolved',subject:missed.subject,kind,kinds:[kind]};
+  }else if(name!=='schedule.get_my_schedule'){
     subject=resolveSubject(data.source.filter(row=>row.faculty===selection.faculty),args.query,args.kind);
     if(name==='schedule.find_subjects'||subject.status!=='resolved')return {...common,...subject};
     if(subject.kind&&!subject.kinds.includes(subject.kind))return {...common,...subject,status:'kind_not_found',message:`${subject.subject}: w dostępnych danych brak tego rodzaju zajęć. Dostępne rodzaje: ${subject.kinds.map(kind=>KIND_LABELS[kind]).join(', ')}.`};
     if(name==='schedule.find_makeup_options'&&!subject.kind&&subject.kinds.length>1)
       return {...common,...subject,status:'ambiguous_kind',message:'Który rodzaj zajęć chcesz odrobić? Dostępne: '+subject.kinds.map(kind=>KIND_LABELS[kind]).join(', ')};
   }
-  const argsWithDefault=name==='schedule.find_makeup_options'&&!args.date_to?{...args,date_to:plusDays(args.date_from||clock(now).date,13)}:args;
+  // After a missed class: from that class (or today, if it is past) to 14 days after it, as the app's makeup view.
+  const missedFrom=missed?(args.date_from||(missed.date>clock(now).date?missed.date:clock(now).date)):null;
+  const missedTo=missed?(args.date_to||(plusDays(missed.date,14)>=missedFrom?plusDays(missed.date,14):plusDays(missedFrom,13))):null;
+  const makeupArgs=missed?{date_from:missedFrom,date_to:missedTo}:args;
+  const argsWithDefault=name==='schedule.find_makeup_options'&&!makeupArgs.date_to?{...makeupArgs,date_to:plusDays(makeupArgs.date_from||clock(now).date,13)}
+    :name==='schedule.find_makeup_options'?makeupArgs:args;
   const window=range(argsWithDefault,now,bounds,{next:name==='schedule.get_next_occurrence'});
   if(bounds.date_from&&bounds.date_to&&(window.date_to<bounds.date_from||window.date_from>bounds.date_to))
     return {...common,...window,status:'outside_available_range',message:`Ten okres jest poza dostępnym planem (${bounds.date_from}–${bounds.date_to}). Nie mogę potwierdzić zajęć poza zakresem danych.`};
@@ -135,12 +158,16 @@ async function queryPlan(ctx,selection,name,args,now=new Date(),load=loadPlan){
   const allOwn=data.events.filter(row=>belongsToPlan(row,selection));
   const collisionProblem=groupProblem(data.events.filter(row=>inRange(row,window)),selection);
   if(collisionProblem)return {...common,...window,...collisionProblem};
-  const choices=matching.filter(row=>future(row,now)&&!belongsToPlan(row,selection));
+  const choices=matching.filter(row=>future(row,now)&&!belongsToPlan(row,selection)&&row.status!=='wolne'
+    &&(!missed||row.date>missed.date||(row.date===missed.date&&row.start_time>missed.start_time)));
+  // lecture: clashes only with one's lectures, which the app's makeup view also offers.
   const slots=choices.slice(0,8).map(row=>{
-    const collisions=allOwn.filter(other=>conflict(row,other));
-    return {...row,event_id:row.id,conflict_status:collisions.length?'conflict':'free',conflicts:collisions};
+    const collisions=allOwn.filter(other=>other.status!=='wolne'&&conflict(row,other));
+    return {...row,event_id:row.id,conflict_status:!collisions.length?'free':collisions.every(other=>eventKind(other.type)==='lecture')?'lecture':'conflict',
+      conflicts:collisions};
   });
-  return {...common,...window,subject:subject.subject,kind:subject.kind,status:slots.length?'found':'no_makeup_options_in_available_data',slots,total:choices.length,
+  return {...common,...window,subject:subject.subject,kind:subject.kind,...(missed?{missed_event_id:missed.id}:{}),
+    status:slots.length?'found':'no_makeup_options_in_available_data',slots,total:choices.length,
     message:slots.length?`Znaleziono ${choices.length} istniejących terminów innych grup. Wybierz termin z kart poniżej. Brak kolizji nie oznacza zgody prowadzącego.`:
       'Nie znaleziono terminów innych grup do odrobienia w tym zakresie dostępnych danych.'};
 }
