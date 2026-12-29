@@ -208,3 +208,5 @@ button.plan-header-subtitle:hover { color: #fff; }
 .browse-banner-actions button:hover { background: #1e3f66; }
 .browse-banner-actions button.is-primary { background: #3b82f6; color: #fff; }
 .browse-banner-actions button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+/* The plan takes vertical scrolling from the browser and sideways swipes for itself (week or day). */
+.plan-swipe { touch-action: pan-y; }
