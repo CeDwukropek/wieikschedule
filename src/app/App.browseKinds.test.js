@@ -56,5 +56,5 @@ test("a subject's plan narrows to chosen kinds of classes, kept in the address",
   fireEvent.click(screen.getByRole("button", { name: "Wszystkie" }));
   await waitFor(() => expect(screen.getAllByRole("button", { name: /^Analiza, / })).toHaveLength(4));
   expect(window.location.search).toBe("?przedmiot=Analiza");
-  window.history.replaceState(null, "", "/");
+  window.history.replaceState(null, "", "/plan");
 });

@@ -13,7 +13,7 @@ jest.mock("../lib/firebaseClient", () => ({ auth: null }));
 jest.mock("react-markdown", () => ({ children }) => <div>{children}</div>);
 jest.mock("remark-gfm", () => () => {});
 
-beforeEach(() => { window.history.replaceState(null, "", "/"); });
+beforeEach(() => { window.history.replaceState(null, "", "/plan"); });
 
 test("sections have their own pages: plan, settings with subpages, and the assistant", async () => {
   HTMLElement.prototype.scrollTo = jest.fn();
@@ -37,7 +37,7 @@ test("sections have their own pages: plan, settings with subpages, and the assis
   await waitFor(() => expect(screen.getByRole("heading", { name: "Ustawienia", level: 1 })).toBeInTheDocument());
 
   fireEvent.click(screen.getByRole("link", { name: "Plan" }));
-  expect(window.location.pathname).toBe("/");
+  expect(window.location.pathname).toBe("/plan");
   fireEvent.click(screen.getAllByRole("button", { name: "Otwórz AI chat" })[0]);
   expect(await screen.findByRole("textbox", { name: "Wiadomość do AI" })).toHaveFocus();
   fireEvent.click(await screen.findByRole("button", { name: "Zamknij asystenta" }));
@@ -59,11 +59,20 @@ test("free rooms open from search, replace the grid and the way back is always s
   expect(window.location.search).toBe("");
 });
 
-test("an old or unknown section address shows the plan", () => {
+test("an old or unknown section address shows Dziś, the home page", () => {
   window.history.replaceState(null, "", "/nieobecnosci");
   render(<App />);
-  expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Dziś" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("heading", { name: "Dziś", level: 1 })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/");
+});
+
+test("an old link to a browsed plan on the home page still opens the plan", () => {
+  window.history.replaceState(null, "", "/?wolne");
+  render(<App />);
+  expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+  expect(window.location.pathname).toBe("/plan");
+  expect(window.location.search).toBe("?wolne");
 });
 
 test("with absences on, the Nieobecności section asks a guest to sign in", () => {

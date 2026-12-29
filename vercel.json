@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/:page(terminy|nieobecnosci|ustawienia)/:rest*",
+      "source": "/:page(plan|terminy|nieobecnosci|ustawienia)/:rest*",
       "destination": "/index.html"
     }
   ],

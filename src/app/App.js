@@ -11,6 +11,8 @@ import { useSwipeNavigation } from "./shell/useSwipeNavigation";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import PlanSkeleton, { PageSkeleton } from "./shell/PlanSkeleton";
 import { usePageTransition, useSlideOnChange } from "./shell/usePlanTransitions";
+import TodayPage from "../features/today/TodayPage";
+import {classesOn,dayIndexOf,plusDays} from "../features/today/todayLogic";
 import AbsencesPage from "../features/absences/AbsencesPage";
 import MakeupPanel from "../features/absences/MakeupPanel";
 import { makeupSlots } from "../features/absences/makeupLogic";
@@ -469,9 +471,30 @@ export default function App() {
 
   const chatEnabled=process.env.REACT_APP_ENABLE_AI_CHAT!=="false";
   // A section that is not available here (an old link) falls back to the plan.
-  const pages=['plan',...(termsOn?['terms']:[]),...(absOn?['absences']:[]),'settings'];
-  const shownPage=pages.includes(page)?page:'plan';
+  const pages=['today','plan',...(termsOn?['terms']:[]),...(absOn?['absences']:[]),'settings'];
+  const shownPage=pages.includes(page)?page:'today';
   useEffect(()=>{if(page!==shownPage)go(shownPage,'',{replace:true});},[page,shownPage,go]);
+  // An old shared link to a browsed plan ("/?prowadzacy=…", from when the plan was the home page) still opens the plan.
+  const openedBrowsing=useRef(browsing);
+  useEffect(()=>{if(openedBrowsing.current&&page==='today')go('plan','',{replace:true});openedBrowsing.current=false;},[page,go]);
+  // "Dziś": the classes of this week and the next (the next class may be after a weekend), with their entries.
+  const [todayDetails,setTodayDetails]=useState(null);
+  const todayDays=useMemo(()=>{
+    if(shownPage!=='today')return [];
+    const first=getWeekStart(today);
+    return [first,plusDays(first,7)].flatMap(weekStart=>{
+      const placed=placeItems(items,weekStart,mergeEvents({...eventOptions,weekStart,addedEvents})).events;
+      return Array.from({length:7},(_,day)=>({date:plusDays(weekStart,day),classes:classesOn(placed,day)}));
+    });
+  },[shownPage,today,items,eventOptions,addedEvents]);
+  // A day in the plan's day view (e.g. to mark an absence there).
+  const showPlanDay=(date,shown={mode:'mine'})=>{
+    setBrowse(shown);
+    view.setViewMode('day');
+    const weeks=Math.round((getWeekStart(date)-getWeekStart(today))/(7*24*60*60*1000));
+    navigation.daySelection.onChange?.(`${weeks}:${dayIndexOf(date)}`);
+    go('plan');
+  };
   const openSearch=useCallback(()=>{setWantDirectory(true);setSearchOpen(true);},[]);
   const openAssistant=chatEnabled?()=>setChatOpen(true):undefined;
   const exportPng=()=>{setPngPending(true);go('plan');};
@@ -516,6 +539,25 @@ export default function App() {
           absences:{count:atRisk(absenceSummary).length,tone:'alert',label:`Przedmioty z wykorzystanym limitem: ${atRisk(absenceSummary).length}`},
           settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
       <main ref={mainRef} className={`app-main ${makeup&&shownPage==='plan'?'is-makeup':''} ${phone&&shownPage==='plan'?'has-date-bar':''}`}>
+      {shownPage==='today'&&<TodayPage today={today} days={todayDays} subjects={subjects} items={items} groupsLabel={groupsLabel}
+        hasPlan={Boolean(schedule.currentSchedule)} loading={schedule.isPlanPending} risky={absOn&&user?absenceSummary.filter(entry=>['near','at','over'].includes(entry.level)):[]}
+        attendance={attendance} onOpenEvent={(ev,date)=>setTodayDetails({ev,date})} onBrowse={target=>{browseFrom(target);go('plan');}}
+        onFreeRooms={()=>showPlanDay(today,{mode:'free'})}
+        onOpenItem={item=>setOpenItemId(item.id)} onOpenTerms={termsOn?()=>go('terms'):undefined} onOpenSession={termsOn?()=>go('terms'):undefined}
+        onOpenAbsences={absOn?()=>go('absences'):undefined} onShowDay={()=>showPlanDay(today)} onAssistant={openAssistant}
+        onMarkDay={attendance?async list=>{
+          for(const ev of list)await absences.mark(ev.event_id,'present');
+          setToast({message:list.length===1?'Zapisano obecność.':`Zapisano obecność na ${list.length} zajęciach.`,
+            undo:async()=>{for(const ev of list)await absences.mark(ev.event_id,null);}});
+        }:undefined}
+        onAskNotes={chatEnabled&&view.notesAssistant?.use?name=>{
+          setChatPrompt(`Co jest w moich notatkach z przedmiotu ${name}? Podsumuj najważniejsze rzeczy na najbliższe zajęcia.`);
+          setChatOpen(true);
+        }:undefined}
+        onSetup={()=>go('settings','plan')}/>}
+      {todayDetails&&shownPage==='today'&&<EventDetailsDialog ev={todayDetails.ev} subjects={subjects} date={todayDetails.date}
+        onClose={()=>setTodayDetails(null)} planActions={planActions} onItemState={onItemState} itemActions={itemActions}
+        onBrowse={target=>{setTodayDetails(null);browseFrom(target);go('plan');}} attendance={attendance}/>}
       {shownPage==='plan'&&<>
       <PlanHeader
         title={browsing?(browse.mode==='free'?'Wolne sale':browse.label||BROWSE_MODES[browse.mode]):'Plan zajęć'}
