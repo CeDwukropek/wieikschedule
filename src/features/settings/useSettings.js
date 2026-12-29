@@ -1,16 +1,13 @@
 import { useEffect, useState, useRef } from "react";
 import { useGuestId } from "../auth/useGuestId";
 import { useFirebaseAuth } from "../auth/useFirebaseAuth";
-import { cloudSettingsAvailable, loadFirestore, loadedFirestore } from "../../lib/firebaseClient";
+import { cloudSettingsAvailable } from "../../lib/firebaseClient";
+import { useRefreshOnReturn } from "../../lib/useRefreshOnReturn";
+import { fetchCloudSettings, saveCloudSettings } from "./settingsApi";
 
-// Runs with Firestore at once when it is loaded, else once it is; the returned function cancels a pending run.
-function withFirestore(run, onError) {
-  const ready = loadedFirestore();
-  if (ready) { run(ready); return () => {}; }
-  let cancelled = false;
-  loadFirestore().then(loaded => { if (!cancelled && loaded) run(loaded); }, error => { if (!cancelled) onError(error); });
-  return () => { cancelled = true; };
-}
+// A signed-in person's settings are kept by the API (Supabase); they used to be read from Firestore in the browser.
+// Each save made on this device bumps the counter, so a read that started before it cannot bring back older settings.
+let localSaves = 0;
 
 function readSettings(key) {
   try {
@@ -22,7 +19,7 @@ function readSettings(key) {
   }
 }
 
-// Firestore can return map keys in a different order from the UI payload.
+// The server can return map keys in a different order from the UI payload.
 function serializeSettings(value) {
   return JSON.stringify(value, (_key, item) => {
     if (item && typeof item === "object" && !Array.isArray(item)) {
@@ -32,11 +29,11 @@ function serializeSettings(value) {
   });
 }
 
-// The viewed week belongs to this device; syncing it would write to Firestore on every week change.
+// The viewed week belongs to this device; syncing it would write to the server on every week change.
 const LOCAL_ONLY = ["weekOffset"];
 const cloudPart = (value) => Object.fromEntries(Object.entries(value || {}).filter(([key]) => !LOCAL_ONLY.includes(key)));
 const localPart = (value) => Object.fromEntries(Object.entries(value || {}).filter(([key]) => LOCAL_ONLY.includes(key)));
-// What Firestore holds for the account, so unchanged settings are not written again.
+// What the server holds for the account, so unchanged settings are not written again.
 const cloudKey = (uid) => `wieikschedule.${uid}.cloudSignature`;
 function readCloudSignature(uid) {
   try { return localStorage.getItem(cloudKey(uid)); } catch { return null; }
@@ -62,45 +59,57 @@ export function useSettings() {
   const uid = authLoading ? readLastAccount() : user?.uid;
   const settingsKey = `wieikschedule.${uid || guestId}.settings`;
   useEffect(() => { if (!authLoading) storeLastAccount(user?.uid); }, [authLoading, user?.uid]);
-  // An account is (or is being) restored: start loading Firestore while Firebase restores the session.
-  useEffect(() => { if (uid && isConfigured) loadFirestore().catch(() => {}); }, [uid, isConfigured]);
   const [hydration, setHydration] = useState(() => ({
     key: settingsKey, settings: readSettings(settingsKey) || {}, ready: false,
   }));
+  const reloadRef = useRef(null);
+  const cloud = Boolean(uid) && isConfigured && cloudSettingsAvailable;
 
   useEffect(() => {
+    reloadRef.current = null;
     if (authLoading) return;
     const local = readSettings(settingsKey) || {};
-    if (!uid || !isConfigured || !cloudSettingsAvailable) {
+    if (!cloud) {
       setHydration({ key: settingsKey, settings: local, ready: true });
       return;
     }
 
     setHydration({ key: settingsKey, settings: local, ready: false });
+    let cancelled = false;
     let hydrated = false;
-    let unsubscribe = () => {};
-    // A failed initial read must not allow defaults to overwrite cloud sets.
-    const failed = error => console.error("Failed to load settings from Firestore:", error);
-    // A cached snapshot cannot establish whether another device has newer settings.
-    const cancel = withFirestore(({ db, doc, onSnapshot }) => { unsubscribe = onSnapshot(doc(db, "userSettings", uid), { includeMetadataChanges: true }, snapshot => {
-      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
-      const remote = snapshot.exists() ? snapshot.data()?.settings : null;
-      if (remote) storeCloudSignature(uid, serializeSettings(cloudPart(remote)));
-      const settings = remote ? { ...cloudPart(remote), ...localPart(readSettings(settingsKey)) } : local;
-      // Our own writes are already reflected in the UI; do not replay them.
-      if (hydrated && serializeSettings(cloudPart(remote)) === serializeSettings(cloudPart(readSettings(settingsKey)))) return;
-      hydrated = true;
-      if (settings) {
+    let loading = false;
+    const load = () => {
+      if (loading) return;
+      loading = true;
+      const savesBefore = localSaves;
+      fetchCloudSettings().then(({ settings: remote }) => {
+        if (cancelled) return;
+        // A save from this device is newer than what this read saw.
+        if (hydrated && savesBefore !== localSaves) return;
+        if (remote) storeCloudSignature(uid, serializeSettings(cloudPart(remote)));
+        // Our own writes are already reflected in the UI; do not replay them.
+        if (hydrated && (!remote || serializeSettings(cloudPart(remote)) === serializeSettings(cloudPart(readSettings(settingsKey))))) return;
+        hydrated = true;
+        const settings = remote ? { ...cloudPart(remote), ...localPart(readSettings(settingsKey)) } : local;
         try {
           localStorage.setItem(settingsKey, serializeSettings(settings));
         } catch (error) {
           console.error("Failed to cache cloud settings:", error);
         }
-      }
-      setHydration({ key: settingsKey, settings, ready: true });
-    }, failed); }, failed);
-    return () => { cancel(); unsubscribe(); };
-  }, [authLoading, uid, isConfigured, settingsKey]);
+        setHydration({ key: settingsKey, settings, ready: true });
+      }, error => {
+        // A failed read must not allow defaults to overwrite the saved settings: the app keeps this device's copy
+        // and saves nothing to the server until a read succeeds (tried again when the app returns to the screen).
+        if (!cancelled) console.error("Failed to load settings from the server:", error);
+      }).finally(() => { loading = false; });
+    };
+    reloadRef.current = load;
+    load();
+    return () => { cancelled = true; reloadRef.current = null; };
+  }, [authLoading, uid, cloud, settingsKey]);
+
+  // Another device may have changed the settings; a phone keeps the page open for days.
+  useRefreshOnReturn(() => reloadRef.current?.(), { enabled: cloud && !authLoading });
 
   return {
     savedSettings: hydration.key === settingsKey ? hydration.settings : readSettings(settingsKey) || {},
@@ -136,13 +145,11 @@ export function usePersistSettings(settings, enabled = true) {
           return;
         }
         // Replace the settings map so deleting sets also removes them remotely.
-        const failed = error => console.error("Failed to save cloud settings:", error);
-        withFirestore(({ db, doc, setDoc, serverTimestamp }) => setDoc(doc(db, "userSettings", uid), {
-          settings: cloud, updatedAt: serverTimestamp(),
-        }).then(() => {
+        localSaves += 1;
+        saveCloudSettings(cloud).then(() => {
           storeCloudSignature(uid, cloudSignature);
           lastSavedSignatureRef.current = signature;
-        }).catch(failed), failed);
+        }).catch(error => console.error("Failed to save cloud settings:", error));
       } catch (error) {
         console.error("Failed to save settings:", error);
       }

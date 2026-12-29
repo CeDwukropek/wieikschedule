@@ -28,30 +28,8 @@ if (isFirebaseConfigured) {
   googleProvider.setCustomParameters({ prompt: "select_account" });
 }
 
-// Staging keeps the existing Firebase login, but never reads/writes cloud settings.
+// Firebase is used only to sign in; settings are kept by the API (Supabase). Staging keeps the existing Firebase
+// login, but never reads/writes cloud settings.
 const cloudSettingsAvailable = isFirebaseConfigured && process.env.REACT_APP_LOCAL_STAGING !== "true";
 
-// Firestore (about 230 KB) holds only a signed-in person's settings, so guests never download it: it is loaded
-// the first time an account needs it. Once loaded, loadedFirestore() hands it out without waiting.
-let firestore = null;
-let firestoreRequest = null;
-function loadedFirestore() {
-  return firestore;
-}
-function loadFirestore() {
-  if (!cloudSettingsAvailable) return Promise.resolve(null);
-  if (firestore) return Promise.resolve(firestore);
-  if (!firestoreRequest) {
-    firestoreRequest = import("firebase/firestore").then(module => {
-      const { doc, onSnapshot, serverTimestamp, setDoc, getFirestore } = module;
-      firestore = { db: getFirestore(app), doc, onSnapshot, serverTimestamp, setDoc };
-      return firestore;
-    }).catch(error => {
-      firestoreRequest = null;
-      throw error;
-    });
-  }
-  return firestoreRequest;
-}
-
-export { auth, googleProvider, isFirebaseConfigured, cloudSettingsAvailable, loadFirestore, loadedFirestore };
+export { auth, googleProvider, isFirebaseConfigured, cloudSettingsAvailable };

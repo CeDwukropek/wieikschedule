@@ -14,5 +14,6 @@ module.exports=route({
   'pending':require('../_routes/schedule/pending'),
   'propose':require('../_routes/schedule/propose'),
   'reject':require('../_routes/schedule/reject'),
+  'settings':require('../_routes/schedule/settings'),
   'tools':require('../_routes/schedule/tools'),
 });

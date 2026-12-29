@@ -219,3 +219,36 @@ Zakładka „Nieobecności” i przyciski obecności pokazują się dopiero z fl
 2. `REACT_APP_ABSENCES=true` w Vercelu (Production) i ponowny deploy.
 
 Wycofanie: wyłączyć flagę, potem `DROP TABLE public.attendance, public.absence_limits, public.group_absence_limits;`.
+
+# Ustawienia z Firestore do Supabase (20261230)
+
+Nowe tabele `user_settings` (ustawienia konta: zestawy grup, widok, kolory) i `ai_credentials` (wybór asystenta
+i klucz API, nadal zaszyfrowany przez API, związany z Firebase uid). Logowanie zostaje w Firebase. Aplikacja nie
+pobiera już Firestore (ok. 70 KB gzip mniej dla zalogowanych); ustawienia czyta i zapisuje `/api/schedule/settings`.
+
+Okres przejściowy: stare wersje aplikacji otwarte na telefonach nadal czytają i zapisują Firestore. Dlatego API
+przy odczycie bierze nowszą z dwóch kopii (nowszą z Firestore przepisuje do Supabase), a każdy zapis wysyła też
+do Firestore z tym samym czasem. Dane w Firestore zostają; nic ich nie usuwa.
+
+1. Migracja (po kopii jak wyżej). Kolejność względem wdrożenia nie jest krytyczna: bez tabel API zostaje przy
+   Firestore, ale lepiej najpierw migracja:
+   ```sh
+   docker run --rm --env-file "$ENV" -v "$PWD":/repo:ro postgres:17-bookworm \
+     sh -c 'DB_URL="$SUPABASE_DB_URL" sh /repo/ops/release/apply.sh migration 20261230_user_settings'
+   ```
+2. Wdrożenie aplikacji (merge). Każde konto kopiuje się samo przy pierwszym otwarciu.
+3. Kopia wszystkich kont naraz (dla kalendarza i kont, które długo nie otworzą aplikacji), z env zawierającym
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`:
+   ```sh
+   docker run --rm --env-file <env> -v "$PWD":/repo -w /repo node:22 sh -c \
+     'npm ci --omit=dev --ignore-scripts >/dev/null && node ops/release/copy-firestore-settings.cjs'          # liczy
+   ... node ops/release/copy-firestore-settings.cjs --write                                                     # kopiuje
+   ```
+   Można uruchamiać wielokrotnie; nowsza kopia w Supabase nie jest nadpisywana.
+4. Po kilku tygodniach (gdy starych kart już nie ma): `LEGACY_FIRESTORE_SETTINGS=off` w Vercelu (Production)
+   wyłącza odczyty i zapisy Firestore w API. Dopiero potem można usunąć kolekcje `userSettings` i
+   `scheduleAiCredentials` w Firebase (decyzja ręczna).
+
+Wycofanie: revert PR (dane w Firestore są aktualne dzięki podwójnemu zapisowi), potem ewentualnie
+`DROP TABLE public.user_settings, public.ai_credentials;`. Uwaga: klucze API zapisane po wdrożeniu są tylko w
+Supabase; po wycofaniu trzeba je wpisać ponownie.
