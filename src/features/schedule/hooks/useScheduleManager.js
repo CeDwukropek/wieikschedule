@@ -26,6 +26,7 @@ export function useScheduleManager(savedSettings, { settingsLoading = false } = 
     currentTimetable: data.currentTimetable,
     loadedTimetables: data.loadedTimetables,
     isScheduleLoading: data.isScheduleLoading,
+    isPlanPending: data.isPlanPending,
     isScheduleRefreshing: data.isScheduleRefreshing,
     schedule: data.currentTimetable.schedule,
     subjects: data.currentTimetable.subjects,
