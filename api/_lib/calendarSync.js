@@ -1,7 +1,7 @@
 "use strict";
 const crypto=require('node:crypto');
 const {getSupabaseAdminClient}=require('./supabaseAdmin');
-const {getFirebaseAdminAuth}=require('./firebaseAdmin');
+const {settingsByFirebaseUid}=require('./userSettings');
 const schedule=require('./schedule');
 const {validateSelection}=require('./scheduleSelection');
 const {loadPlan,clock,pages}=require('./scheduleQueries');
@@ -27,10 +27,7 @@ function linkError(error){
   schedule.databaseError(error);
 }
 async function readUserSettings(firebaseUid){
-  getFirebaseAdminAuth();
-  const {getFirestore}=require('firebase-admin/firestore');
-  const snapshot=await getFirestore().collection('userSettings').doc(firebaseUid).get();
-  return snapshot.exists?snapshot.data()?.settings||{}:{};
+  return settingsByFirebaseUid(getSupabaseAdminClient(),firebaseUid);
 }
 // The link follows the named group set, so group changes in the app reach the mirror.
 async function linkSelection(link,read=readUserSettings){
