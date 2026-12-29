@@ -336,7 +336,13 @@ export function useTimetableData(savedSettings, { settingsLoading = false } = {}
     setCurrentSchedule(normalizedId);
   }, []);
 
+  // Nothing to show yet: the first plan is still on its way (the grid shows a skeleton instead of an empty week).
+  const isPlanPending = !loadedTimetables[currentSchedule] && !loadedTimetables[defaultScheduleId]
+    && (isScheduleLoading || isTimetableOptionsLoading || (isSupabaseConfigured && !hasLoadedTimetableOptions)
+      || (!currentSchedule && timetableOptions.length > 0));
+
   return {
+    isPlanPending,
     timetableOptions, timetableOptionsMessage, timetableDataSourceLabel,
     currentSchedule, currentTimetable, loadedTimetables,
     isScheduleLoading, isScheduleRefreshing,

@@ -9,6 +9,8 @@ import ChatDock from "./shell/ChatDock";
 import { usePage } from "./shell/usePage";
 import { useSwipeNavigation } from "./shell/useSwipeNavigation";
 import { useMediaQuery } from "../lib/useMediaQuery";
+import PlanSkeleton, { PageSkeleton } from "./shell/PlanSkeleton";
+import { usePageTransition, useSlideOnChange } from "./shell/usePlanTransitions";
 import AbsencesPage from "../features/absences/AbsencesPage";
 import MakeupPanel from "../features/absences/MakeupPanel";
 import { makeupSlots } from "../features/absences/makeupLogic";
@@ -479,6 +481,12 @@ export default function App() {
     onNext:weekMode?navigation.weekNavigation.onNextWeek:navigation.dayNavigation.onNextDay,
     canPrev:weekMode?navigation.weekNavigation.canGoPrevWeek:navigation.dayNavigation.canGoPrevDay,
     canNext:weekMode?navigation.weekNavigation.canGoNextWeek:navigation.dayNavigation.canGoNextDay});
+  // Page fade on a tab change; the plan slides in from the side the week or day came from.
+  const mainRef=useRef(null);
+  usePageTransition(mainRef,shownPage);
+  const dayIndex=weekMode?0:parseDaySelection(navigation.daySelection.selection,(today.getDay()+6)%7).dayIndex;
+  const planPosition=weekMode?navigation.viewedWeekStart?.getTime?.():navigation.selectedDayWeekStart?.getTime?.()+dayIndex*864e5;
+  useSlideOnChange(swipeRef,planPosition,`${view.viewMode}:${browse.mode}:${browse.key||''}:${shownPage}`);
   const groupsLabel=[schedule.currentSchedule,schedule.activeGroupSetName].filter(Boolean).join(' · ');
   const refreshAll=async()=>{
     await schedule.handleRefreshSchedule();
@@ -495,7 +503,7 @@ export default function App() {
         badges={{terms:{count:termSummary.overdue,tone:'alert',label:`Zaległe terminy: ${termSummary.overdue}`},
           absences:{count:atRisk(absenceSummary).length,tone:'alert',label:`Przedmioty z wykorzystanym limitem: ${atRisk(absenceSummary).length}`},
           settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
-      <main className={`app-main ${makeup&&shownPage==='plan'?'is-makeup':''} ${phone&&shownPage==='plan'?'has-date-bar':''}`}>
+      <main ref={mainRef} className={`app-main ${makeup&&shownPage==='plan'?'is-makeup':''} ${phone&&shownPage==='plan'?'has-date-bar':''}`}>
       {shownPage==='plan'&&<>
       <PlanHeader
         title={browsing?(browse.mode==='free'?'Wolne sale':browse.label||BROWSE_MODES[browse.mode]):'Plan zajęć'}
@@ -556,6 +564,7 @@ export default function App() {
         {browsed&&browseData.error&&<p role="alert">{browseData.error} <button type="button" className="underline" onClick={browseData.retry}>Spróbuj ponownie</button></p>}
       </section>}
       <div ref={swipeRef} className="plan-swipe">
+      {schedule.isPlanPending&&browse.mode==='mine'&&<PlanSkeleton days={view.viewMode==='week'?5:1}/>}
       {browse.mode==='free'?(
         <FreeRoomsView key={toIsoDate(view.viewMode==='week'?navigation.viewedWeekStart:navigation.selectedDayWeekStart)}
           rows={browseData.rows} rooms={browseData.directory?.rooms} loading={browseData.loading} error={browseData.error} onRetry={browseData.retry}
@@ -613,7 +622,7 @@ export default function App() {
         signedIn={Boolean(user)} onSaveLimit={absences.setLimit}
         canSuggest={(faculty,groupName)=>canWriteGroup(planItems.roles,faculty,groupName)}
         onUnmark={mark=>absences.mark(mark.event_id,null)}/>}
-      {shownPage==='settings'&&<Suspense fallback={<p className="page-empty" role="status">Wczytywanie ustawień…</p>}><SettingsPage
+      {shownPage==='settings'&&<Suspense fallback={<PageSkeleton label="Wczytywanie ustawień…"/>}><SettingsPage
         sub={sub}
         onSub={next=>go('settings',next)}
         onRefresh={refreshAll}
