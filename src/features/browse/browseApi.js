@@ -54,8 +54,11 @@ export function loadDirectory() {
   if (stored) return Promise.resolve(stored);
   if (!supabase) return Promise.reject(new Error("Lista prowadzących, sal i przedmiotów jest chwilowo niedostępna."));
   if (!directoryRequest) {
-    directoryRequest = readPages(() => supabase.from("events").select("faculty,instructor,room,subject")
-      .or("status.is.null,status.eq.aktywne").order("id"))
+    // The distinct combinations (DB 20261228_audit_hardening); before that migration, every class as before.
+    directoryRequest = readPages(() => supabase.from("event_directory").select("faculty,instructor,room,subject,n")
+      .order("faculty").order("subject").order("instructor").order("room"))
+      .catch(() => readPages(() => supabase.from("events").select("faculty,instructor,room,subject")
+        .or("status.is.null,status.eq.aktywne").order("id")))
       .then(rows => {
         const directory = buildDirectory(rows);
         try { localStorage.setItem(DIRECTORY_KEY, JSON.stringify({ at: Date.now(), directory })); } catch { /* read again next time */ }

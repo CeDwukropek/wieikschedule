@@ -27,3 +27,6 @@ yarn-error.log*
 # Local staging data, generated credentials and Vercel-derived configuration
 /.staging
 __pycache__/
+
+# Database dumps hold real accounts: keep them out of git
+/DB/Backups

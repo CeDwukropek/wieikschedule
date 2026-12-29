@@ -1,4 +1,5 @@
-const admin = require("firebase-admin");
+const { cert, getApps, initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
 const fs = require("fs");
 const path = require("path");
 
@@ -65,15 +66,16 @@ function getServiceAccountFromEnv() {
 }
 
 function getFirebaseAdminAuth() {
-  if (!admin.apps.length) {
+  // One app per warm function instance, created on the first request.
+  if (!getApps().length) {
     const serviceAccount = getServiceAccountFromEnv();
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
+    initializeApp({
+      credential: cert(serviceAccount),
       projectId: serviceAccount.projectId,
     });
   }
 
-  return admin.auth();
+  return getAuth();
 }
 
 module.exports = {

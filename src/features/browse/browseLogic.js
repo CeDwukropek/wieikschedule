@@ -25,14 +25,17 @@ const fold = value => String(value || "").toLowerCase().normalize("NFD").replace
 // A subject also lists the plans it is taught in, so the search can keep to one plan.
 export function buildDirectory(rows) {
   const teachers = new Map(), rooms = new Map(), subjects = new Map();
+  let weight = 1;
   const count = (map, key, label, plan) => {
     const entry = map.get(key) || { key, spellings: new Map(), count: 0, plans: new Set() };
-    entry.count += 1;
+    entry.count += weight;
     if (plan) entry.plans.add(plan);
-    entry.spellings.set(label, (entry.spellings.get(label) || 0) + 1);
+    entry.spellings.set(label, (entry.spellings.get(label) || 0) + weight);
     map.set(key, entry);
   };
+  // A row is one class, or (from the event_directory view) a distinct combination with its count n.
   for (const row of rows) {
+    weight = Number(row.n) > 0 ? Number(row.n) : 1;
     for (const teacher of splitTeacherDisplay(row.instructor)) count(teachers, teacher, teacher);
     const room = cleanRoom(row.room);
     if (room) count(rooms, room.toUpperCase(), room);

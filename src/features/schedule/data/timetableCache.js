@@ -1,7 +1,11 @@
+import { normalizeTimetable } from "./normalizeTimetable";
+
 export const TIMETABLE_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 const OPTIONS_KEY = "wieik:timetable-options:v2";
 // v4: rows carry source_key (the university series of each class).
-const TIMETABLE_PREFIX = "wieik:timetable:v4:";
+// v5: the device keeps only the rows from the database and rebuilds the plan from them when read; the built plan
+// repeated every row and more than doubled the size (about 470 KB a plan), so a few plans filled the storage.
+const TIMETABLE_PREFIX = "wieik:timetable:v5:";
 
 // Plans saved in an older format are never read again; drop them so they do not fill the storage quota.
 try {
@@ -42,7 +46,7 @@ function isStale(entry) {
 function getTimetableEntry(id) {
   if (!timetables.has(id)) {
     const entry = readEntry(`${TIMETABLE_PREFIX}${id}`);
-    if (entry?.data && typeof entry.data === "object") timetables.set(id, entry);
+    if (Array.isArray(entry?.data?.rawRows)) timetables.set(id, { ...entry, data: normalizeTimetable(id, entry.data.rawRows) });
   }
   return timetables.get(id);
 }
@@ -97,7 +101,8 @@ export function touchTimetable(id) {
 }
 
 export function storeTimetable(id, timetable, version = null) {
-  timetables.set(id, saveEntry(`${TIMETABLE_PREFIX}${id}`, timetable, version));
+  const saved = saveEntry(`${TIMETABLE_PREFIX}${id}`, { rawRows: Array.isArray(timetable?.rawRows) ? timetable.rawRows : [] }, version);
+  timetables.set(id, { ...saved, data: timetable });
   const options = getCachedTimetableOptions();
   if (!options.some(option => option.id === id)) {
     storeTimetableOptions([...options, { id, name: id }]

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   Menu,
@@ -14,15 +14,19 @@ import {
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
-import SettingsPanel from "../../features/settings/SettingsPanel";
 import "./FloatingMenu.css";
 import { useChatbot } from "../../features/chat/useChatbot";
 import DateSelectionPanel from "./DateSelectionPanel";
 import BrowsePanel, { browseIcon } from "../../features/browse/BrowsePanel";
 import DockActions from "./DockActions";
 import { BROWSE_MODES } from "../../features/browse/browseLogic";
-import ChatPanel from "../../features/chat/ChatPanel";
 import { ReactComponent as RoundedCorner } from "./RoundedCorner.svg";
+import { useLoadWhenIdle } from "../../lib/useLoadWhenIdle";
+
+// Settings (with the PNG and ICS export) and the chat (with Markdown) are not needed for the first view of the plan,
+// so they come in their own files: loaded once the page is idle, or at once when opened first.
+const SettingsPanel = lazy(() => import("../../features/settings/SettingsPanel"));
+const ChatPanel = lazy(() => import("../../features/chat/ChatPanel"));
 
 const CHAT_HEIGHT_KEY = "wieik:chat-height";
 const MIN_CHAT_HEIGHT = 200;
@@ -359,6 +363,8 @@ export default function FloatingMenu({
     dateButtonRef.current?.focus();
   };
   const chatActive = isAiChatEnabled && isChatMode;
+  const settingsLoaded = useLoadWhenIdle(isSettingsOpen);
+  const chatLoaded = useLoadWhenIdle(chatActive);
   const historyExpanded = chatActive && isChatWindowOpen;
   const closeChat = () => {
     flushSync(() => setIsChatMode(false));
@@ -537,7 +543,7 @@ export default function FloatingMenu({
           {isAiChatEnabled && (
             <div className="dock-history-popup"
               inert={!historyExpanded ? true : undefined} aria-hidden={!historyExpanded}>
-              <ChatPanel
+              {chatLoaded && <Suspense fallback={null}><ChatPanel
                 isChatMode={chatActive}
                 isChatWindowOpen={isChatWindowOpen}
                 scheduleName={scheduleName}
@@ -556,7 +562,7 @@ export default function FloatingMenu({
                 large={chatLarge}
                 onToggleLarge={() => setChatLarge((previous) => !previous)}
                 onResizeStart={startChatResize}
-              />
+              /></Suspense>}
             </div>
           )}
         </div>
@@ -569,7 +575,7 @@ export default function FloatingMenu({
 
       </div>
 
-      <SettingsPanel
+      {settingsLoaded && <Suspense fallback={null}><SettingsPanel
         panelState={{
           isOpen: isSettingsOpen,
           onToggle: () => setIsSettingsOpen(false),
@@ -640,7 +646,7 @@ export default function FloatingMenu({
           selection,
           combinedOptions: options,
         }}
-      />
+      /></Suspense>}
     </div>
   );
 }

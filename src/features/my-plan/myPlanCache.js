@@ -1,32 +1,12 @@
-const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// Older versions kept added classes per week under wieikschedule.<account>.added-events.*. Nothing read them and
+// sign-out did not clear them, so a shared device kept another person's makeups: remove what is left.
+const LEGACY = /^wieikschedule\.[^.]+\.added-events\./;
 
-function cacheKey(scopeId, scheduleName, week) {
-  return `wieikschedule.${scopeId}.added-events.${scheduleName}.${week}`;
-}
-
-export function readMyPlanCache(scopeId, scheduleName, week) {
+export function purgeLegacyMyPlanCache() {
   try {
-    const entry = JSON.parse(localStorage.getItem(cacheKey(scopeId, scheduleName, week)));
-    if (!entry?.savedAt || Date.now() - entry.savedAt > TTL_MS || !Array.isArray(entry.events)) return null;
-    // Pending writes are not confirmed data, including entries left by older versions.
-    return entry.events.filter(event => !event.__optimistic);
-  } catch {
-    return null;
-  }
-}
-
-export function writeMyPlanCache(scopeId, scheduleName, week, events) {
-  try {
-    localStorage.setItem(cacheKey(scopeId, scheduleName, week), JSON.stringify({
-      savedAt: Date.now(), events: events.filter(event => !event.__optimistic),
-    }));
-  } catch {
-    // The calendar remains usable when browser storage is unavailable.
-  }
-}
-
-export function removeMyPlanCache(scopeId, scheduleName, week) {
-  try {
-    localStorage.removeItem(cacheKey(scopeId, scheduleName, week));
-  } catch {}
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      if (key && LEGACY.test(key)) localStorage.removeItem(key);
+    }
+  } catch { /* storage unavailable */ }
 }

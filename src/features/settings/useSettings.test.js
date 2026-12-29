@@ -6,11 +6,15 @@ import { useGroupSets } from "../schedule/hooks/useGroupSets";
 let mockAuth;
 jest.mock("../auth/useFirebaseAuth", () => ({ useFirebaseAuth: () => mockAuth }));
 jest.mock("../auth/useGuestId", () => ({ useGuestId: () => "guest" }));
-jest.mock("../../lib/firebaseClient", () => ({ db: {} }));
 jest.mock("firebase/firestore", () => ({
   doc: (_db, collection, uid) => `${collection}/${uid}`,
   onSnapshot: jest.fn(), setDoc: jest.fn(), serverTimestamp: () => "server-time",
 }));
+// Firestore already loaded (an account was restored before): the hook uses it at once.
+jest.mock("../../lib/firebaseClient", () => {
+  const firestore = { db: {}, ...jest.requireMock("firebase/firestore") };
+  return { cloudSettingsAvailable: true, loadedFirestore: () => firestore, loadFirestore: () => Promise.resolve(firestore) };
+});
 
 const configs = [{ type: "Ć", prefix: "Ć" }];
 const cloudSettings = {

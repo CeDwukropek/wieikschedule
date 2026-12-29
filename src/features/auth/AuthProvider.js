@@ -16,6 +16,14 @@ import {
 } from "../../lib/firebaseClient";
 import { clearAccountCache } from "../../lib/deviceCache";
 
+// Set just before a sign-in by redirect, so only the start that comes back from Google asks for its result: on any
+// other start getRedirectResult loads Google's sign-in frame for nothing.
+const REDIRECT_KEY = "wieikschedule.authRedirect";
+const redirectPending = () => { try { return sessionStorage.getItem(REDIRECT_KEY) === "1"; } catch { return true; } };
+const markRedirect = (pending) => {
+  try { if (pending) sessionStorage.setItem(REDIRECT_KEY, "1"); else sessionStorage.removeItem(REDIRECT_KEY); } catch { /* unavailable */ }
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -34,9 +42,10 @@ export function AuthProvider({ children }) {
       setAuthError(error?.message || "Nie udało się ustawić trwałej sesji.");
     });
 
-    getRedirectResult(auth)
-      .then(() => undefined)
+    if (redirectPending()) getRedirectResult(auth)
+      .then(() => markRedirect(false))
       .catch((error) => {
+        markRedirect(false);
         if (!isMounted) return;
         setAuthError(
           error?.message ||
@@ -90,6 +99,7 @@ export function AuthProvider({ children }) {
         }
       }
 
+      markRedirect(true);
       await signInWithRedirect(auth, googleProvider);
     } catch (error) {
       setAuthError(error?.message || "Logowanie Google nie powiodło się.");

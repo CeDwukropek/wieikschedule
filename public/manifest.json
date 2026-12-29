@@ -1,6 +1,6 @@
 {
   "short_name": "WIEik",
-  "name": "WIEiK Timetable",
+  "name": "Plan WIEiK",
   "icons": [
     {
       "src": "favicon.ico",
@@ -19,7 +19,8 @@
     }
   ],
   "start_url": ".",
+  "lang": "pl",
   "display": "standalone",
-  "theme_color": "#a3e635",
+  "theme_color": "#0a0a0a",
   "background_color": "#0a0a0a"
 }

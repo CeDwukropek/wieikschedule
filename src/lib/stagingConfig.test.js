@@ -10,13 +10,14 @@ test("staging Supabase client uses the current origin even with production confi
   process.env.REACT_APP_LOCAL_STAGING = "true";
   process.env.REACT_APP_SUPABASE_URL = "https://production.example.invalid";
   process.env.REACT_APP_SUPABASE_ANON_KEY = "local-anon";
-  const createClient = jest.fn(() => ({}));
-  jest.doMock("@supabase/supabase-js", () => ({ createClient }));
+  const PostgrestClient = jest.fn();
+  jest.doMock("@supabase/postgrest-js", () => ({ PostgrestClient }));
   require("./supabaseClient");
-  expect(createClient).toHaveBeenCalledWith(`${window.location.origin}/supabase`, "local-anon");
+  expect(PostgrestClient).toHaveBeenCalledWith(`${window.location.origin}/supabase/rest/v1`,
+    { headers: { apikey: "local-anon", Authorization: "Bearer local-anon" } });
 });
 
-test.each(["true", "false"])("Firebase cloud settings isolation for staging=%s", (staging) => {
+test.each(["true", "false"])("Firebase cloud settings isolation for staging=%s", async (staging) => {
   process.env.REACT_APP_LOCAL_STAGING = staging;
   process.env.REACT_APP_FIREBASE_API_KEY = "synthetic-key";
   process.env.REACT_APP_FIREBASE_AUTH_DOMAIN = "synthetic.invalid";
@@ -31,8 +32,14 @@ test.each(["true", "false"])("Firebase cloud settings isolation for staging=%s",
   const client = require("./firebaseClient");
   expect(getAuth).toHaveBeenCalledTimes(1);
   expect(client.isFirebaseConfigured).toBe(true);
+  // Firestore is never loaded at start, only when an account's settings are read.
+  expect(getFirestore).not.toHaveBeenCalled();
+  const firestore = await client.loadFirestore();
   if (staging === "true") {
-    expect(client.db).toBeNull();
+    expect(firestore).toBeNull();
     expect(getFirestore).not.toHaveBeenCalled();
-  } else expect(getFirestore).toHaveBeenCalledTimes(1);
+  } else {
+    expect(firestore.db).toEqual({ cloud: true });
+    expect(getFirestore).toHaveBeenCalledTimes(1);
+  }
 });

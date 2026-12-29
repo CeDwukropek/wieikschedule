@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getWeekStart, toIsoDate } from "../../utils/date";
 import { getAddedEventsFromMyPlan, removeAddedEventFromMyPlan } from "./myPlanApi";
 import { mapAddedEvent } from "./eventMappers";
-import { writeMyPlanCache } from "./myPlanCache";
+import { purgeLegacyMyPlanCache } from "./myPlanCache";
 
 const EMPTY_WEEKS = {};
 
@@ -19,6 +19,7 @@ export function useMyPlanEvents({ scheduleName, scopeId, enabled, viewedWeekStar
   const weeks = state.scope === scope && enabled ? state.weeks : EMPTY_WEEKS;
 
   useEffect(() => {
+    purgeLegacyMyPlanCache();
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
@@ -29,10 +30,7 @@ export function useMyPlanEvents({ scheduleName, scopeId, enabled, viewedWeekStar
     const next = { scope, weeks: updater(previous) };
     stateRef.current = next;
     setState(next);
-    if (scheduleName && enabled) {
-      Object.entries(next.weeks).forEach(([week, events]) => writeMyPlanCache(scopeId, scheduleName, week, events));
-    }
-  }, [scope, scopeId, scheduleName, enabled]);
+  }, [scope]);
 
   const refresh = useCallback(() => {
     if (mounted.current && scopeRef.current === scope) setRefreshNonce(value => value + 1);
