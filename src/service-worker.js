@@ -3,11 +3,14 @@
 //
 // - The built files (hashed JS/CSS and index.html) are stored on install, so the app opens without a network,
 //   e.g. in the faculty's basement. The plan itself is already kept in localStorage by the app.
-// - Pages are network first: online, every start gets the newest index.html, so an old version can't get stuck
-//   after a deployment. Only when the network fails or is too slow does the stored copy of this version open,
-//   and that copy always matches the stored JS of the same version.
-// - A new version takes over at once (phones keep the app alive for days, so "wait until every tab closes"
-//   would never happen); the page reloads itself at a quiet moment (src/serviceWorkerRegistration.js).
+// - Pages open at once from the stored copy of the installed version: a start never waits for the network, which
+//   after a long break (a sleeping radio, a VPN reconnecting, battery saver) can take many seconds. Only when no
+//   copy is stored yet (the very first visit) does the page come from the network.
+// - Every start also makes the browser look for a newer version (it re-reads service-worker.js on each navigation).
+//   A new version installs and takes over at once (phones keep the app alive for days, so "wait until every tab
+//   closes" would never happen), and the page reloads into it: right away when it arrives during the start,
+//   otherwise at the next quiet moment (src/serviceWorkerRegistration.js). The stored page always matches the
+//   stored JS of the same version.
 // - Phone notifications (Web Push) arrive here: reminders and the starosta's changes (api/_lib/pushNotifications.js).
 import { clientsClaim } from "workbox-core";
 import { ExpirationPlugin } from "workbox-expiration";
@@ -15,39 +18,21 @@ import { matchPrecache, precacheAndRoute, cleanupOutdatedCaches } from "workbox-
 import { registerRoute } from "workbox-routing";
 import { StaleWhileRevalidate } from "workbox-strategies";
 
-// After this long without an answer, a page opens from the stored copy (a weak signal is worse than none).
-const NETWORK_TIMEOUT_MS = 3500;
 // Addresses that are not pages of the app even when opened directly (an ICS link, a file).
 const NOT_APP_PAGES = [/^\/api\//, /^\/supabase\//, /\/[^/?]+\.[^/]+$/];
 
 self.addEventListener("install", () => self.skipWaiting());
 clientsClaim();
 
-async function fetchWithTimeout(request, ms) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  try {
-    return await fetch(request, { signal: controller.signal, cache: "no-store" });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// Registered before the precache route, so "/" and "/index.html" never come from the store while online.
+// Registered before the precache route, so every app page (also /ustawienia etc.) gets the stored index.html.
 registerRoute(
   ({ request, url }) => request.mode === "navigate"
     && url.origin === self.location.origin
     && !NOT_APP_PAGES.some(pattern => pattern.test(url.pathname)),
   async ({ request }) => {
-    try {
-      const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
-      if (response.ok || response.status < 500) return response;
-      throw new Error(`HTTP ${response.status}`);
-    } catch (error) {
-      const stored = await matchPrecache("/index.html");
-      if (stored) return stored;
-      throw error;
-    }
+    const stored = await matchPrecache("/index.html");
+    if (stored) return stored;
+    return fetch(request);
   },
 );
 
