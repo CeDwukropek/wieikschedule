@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WeekView from "../features/schedule/components/WeekView";
 import DayView from "../features/schedule/components/DayView";
 import AppNav from "./shell/AppNav";
@@ -49,13 +49,14 @@ import {usePlanReminders} from '../features/plan-items/usePlanReminders';
 import {reviewItems} from '../features/plan-items/planRoles';
 import {useRefreshOnReturn} from '../lib/useRefreshOnReturn';
 import {useToday} from '../lib/useToday';
+import {lazyWithReload} from '../lib/lazyWithReload';
 import {subjectNames,withSubjectColors} from '../features/schedule/logic/subjectColors';
 import {BROWSE_MODES,browseFromSearch,browseSearch,browseTimetable,cleanRoom,roomKey,subjectKey} from '../features/browse/browseLogic';
 import {useBrowse} from '../features/browse/useBrowse';
 import FreeRoomsView from '../features/browse/FreeRoomsView';
 const NO_EVENTS=[];
 // Settings are opened rarely: their code loads with the page.
-const SettingsPage=lazy(()=>import('../features/settings/SettingsPage'));
+const SettingsPage=lazyWithReload(()=>import('../features/settings/SettingsPage'));
 
 const WORKDAYS=[0,1,2,3,4],WHOLE_WEEK=[0,1,2,3,4,5,6];
 
