@@ -1,0 +1,52 @@
+/* Terminy › Sesja: the first exam's countdown, exams with notes, classes to pass. */
+.session-view { display: flex; flex-direction: column; gap: 14px; }
+.session-summary { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 18px; background: #1b1230; border: 1px solid #6b21a8; }
+.session-summary-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.session-summary-top > div { display: flex; flex-direction: column; gap: 4px; }
+.session-summary-top strong { font-size: 15px; font-weight: 600; }
+.session-eyebrow { font-size: 12px; font-weight: 600; color: #d8b4fe; }
+.session-days { font-size: 38px; font-weight: 700; color: var(--shell-accent); line-height: 1; font-variant-numeric: tabular-nums; }
+.session-days small { font-size: 16px; font-weight: 600; }
+.session-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.session-stats > div { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.06); }
+.session-stats span { font-size: 11px; color: #d8b4fe; }
+.session-stats strong { font-size: 15px; font-weight: 600; }
+.session-progress { display: flex; align-items: center; gap: 8px; }
+.session-bar { flex: 1; height: 6px; border-radius: 3px; background: #3b0764; overflow: hidden; }
+.session-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--shell-accent); }
+.session-empty p { color: #d4d4d4; }
+.session-empty .today-button { align-self: flex-start; }
+
+.session-exams { display: flex; flex-direction: column; gap: 8px; }
+.session-exam { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: #111; border: 1px solid #262626; }
+.session-exam[data-resit] { opacity: .65; }
+.session-exam-main { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
+.session-date { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 48px; height: 52px; border-radius: 12px; background: #1f1f1f; flex: none; }
+.session-date small { font-size: 10px; font-weight: 600; color: var(--shell-muted); text-transform: uppercase; }
+.session-date strong { font-size: 18px; font-weight: 700; line-height: 1.1; }
+.session-exam-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.session-exam-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.session-exam-title strong { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-exam-text small { font-size: 12px; color: var(--shell-muted); }
+.session-exam-main em { font-style: normal; font-size: 13px; font-weight: 700; color: #d4d4d4; flex: none; }
+.session-exam-main em[data-soon] { color: var(--shell-accent); }
+.session-notes { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid #1f1f1f; color: var(--shell-muted); }
+.session-notes > span { flex: 1; min-width: 0; font-size: 12px; color: #d4d4d4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-notes .today-button { height: 32px; padding: 0 10px; font-size: 12px; }
+.session-notes-add { display: flex; align-items: center; gap: 8px; min-height: 36px; padding-top: 10px; border-top: 1px solid #1f1f1f;
+  color: var(--shell-accent); font-size: 12px; font-weight: 600; text-align: left; }
+
+.session-pass { border: 1px solid #262626; border-radius: 14px; background: #111; overflow: hidden; }
+.session-pass li + li { border-top: 1px solid #1f1f1f; }
+.session-pass-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 12px; text-align: left; }
+.session-check { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 12px; border: 2px solid #525252; flex: none; color: #1a2e05; box-sizing: border-box; }
+.session-check[data-on] { border-color: var(--shell-accent); background: var(--shell-accent); }
+.session-pass-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.session-pass-text strong { font-weight: 600; font-size: 14px; }
+.session-pass-text small { font-size: 12px; color: var(--shell-muted); }
+.session-pass-text small[data-tone="ok"] { color: var(--shell-accent); }
+.session-pass-text small[data-tone="alert"] { color: #fdba74; }
+
+.terms-tabs { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--shell-raised); }
+.terms-tabs button { height: 34px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--shell-muted); }
+.terms-tabs button[aria-pressed="true"] { background: #3a3a3a; color: #fff; }

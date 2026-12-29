@@ -3,7 +3,9 @@ import WeekView from "../features/schedule/components/WeekView";
 import DayView from "../features/schedule/components/DayView";
 import AppNav from "./shell/AppNav";
 import PlanHeader, { PlanDateBar } from "./shell/PlanHeader";
-import TermsPage from "./shell/TermsPage";
+import TermsPage, { TermsTabs } from "./shell/TermsPage";
+import SessionView from "../features/session/SessionView";
+import { sessionOf } from "../features/session/sessionLogic";
 import SearchSheet from "./shell/SearchSheet";
 import ChatDock from "./shell/ChatDock";
 import { usePage } from "./shell/usePage";
@@ -331,6 +333,9 @@ export default function App() {
     return {next:open[0]||null,more:Math.max(0,open.length-1),overdue:overdue.length};
   },[items,today]);
 
+  // Exams ahead: the session view in Terminy, which opens first from two weeks before the first exam.
+  const session=useMemo(()=>sessionOf(items,today),[items,today]);
+
   usePersistSettings(
     {
       viewMode: view.viewMode,
@@ -342,6 +347,7 @@ export default function App() {
       subjectColors: view.subjectColors,
       subjectNotes: view.subjectNotes,
       notesAssistant: view.notesAssistant,
+      passedClasses: view.passedClasses,
       dimPast: view.dimPast,
       currentSchedule: schedule.currentSchedule,
       scheduleGroupSets: schedule.scheduleGroupSets,
@@ -534,7 +540,7 @@ export default function App() {
 
   return (
     <div className={`app-shell ${chatOpen?"is-chatting":""}`}>
-      <AppNav page={shownPage} onGo={target=>go(target)} pages={pages} onSearch={openSearch} onAssistant={openAssistant}
+      <AppNav page={shownPage} onGo={target=>go(target,target==='terms'&&session.active?'sesja':'')} pages={pages} onSearch={openSearch} onAssistant={openAssistant}
         badges={{terms:{count:termSummary.overdue,tone:'alert',label:`Zaległe terminy: ${termSummary.overdue}`},
           absences:{count:atRisk(absenceSummary).length,tone:'alert',label:`Przedmioty z wykorzystanym limitem: ${atRisk(absenceSummary).length}`},
           settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
@@ -543,7 +549,7 @@ export default function App() {
         hasPlan={Boolean(schedule.currentSchedule)} loading={schedule.isPlanPending} risky={absOn&&user?absenceSummary.filter(entry=>['near','at','over'].includes(entry.level)):[]}
         attendance={attendance} onOpenEvent={(ev,date)=>setTodayDetails({ev,date})} onBrowse={target=>{browseFrom(target);go('plan');}}
         onFreeRooms={()=>showPlanDay(today,{mode:'free'})}
-        onOpenItem={item=>setOpenItemId(item.id)} onOpenTerms={termsOn?()=>go('terms'):undefined} onOpenSession={termsOn?()=>go('terms'):undefined}
+        onOpenItem={item=>setOpenItemId(item.id)} onOpenTerms={termsOn?()=>go('terms'):undefined} onOpenSession={termsOn?()=>go('terms','sesja'):undefined}
         onOpenAbsences={absOn?()=>go('absences'):undefined} onShowDay={()=>showPlanDay(today)} onAssistant={openAssistant}
         onMarkDay={attendance?async list=>{
           for(const ev of list)await absences.mark(ev.event_id,'present');
@@ -672,7 +678,20 @@ export default function App() {
       {shownPage==='terms'&&sub==='starosta'&&itemActions&&planItems.roles.length>0?<StarostaPanel asPage roles={planItems.roles}
         items={planItems.items} scheduleId={schedule.currentSchedule} timetableOptions={schedule.timetableOptions} groupsFor={groupsFor}
         onChanged={planItems.refresh} onClose={()=>go('terms')} onOpenItem={item=>setOpenItemId(item.id)}/>
-      :shownPage==='terms'&&<TermsPage items={items} hidden={hiddenItems} today={today} available={termsOn}
+      :shownPage==='terms'&&sub==='sesja'&&termsOn?<div className="page terms-page">
+        <header className="page-header"><h1>Terminy</h1><TermsTabs shown="sesja" onShow={next=>go('terms',next)}/></header>
+        <SessionView session={session} items={items} events={planEvents} today={today} subjectNotes={view.subjectNotes}
+          passed={view.passedClasses} onPassed={user&&view.setPassedClasses?(key,on)=>view.setPassedClasses(prev=>{
+            const {[key]:_previous,...rest}=prev||{};
+            return on?{...rest,[key]:true}:rest;
+          }):undefined}
+          onOpen={item=>setOpenItemId(item.id)} onAdd={itemActions?newDraft:undefined} onAddNotes={()=>go('settings','notatki')}
+          onAskNotes={chatEnabled&&view.notesAssistant?.use?name=>{
+            setChatPrompt(`Zrób mi powtórkę do egzaminu z przedmiotu ${name} na podstawie moich notatek: najważniejsze zagadnienia i kilka pytań sprawdzających.`);
+            setChatOpen(true);
+          }:undefined}/>
+      </div>
+      :shownPage==='terms'&&<TermsPage onTab={next=>go('terms',next)} items={items} hidden={hiddenItems} today={today} available={termsOn}
         onOpen={item=>setOpenItemId(item.id)} onState={onItemState} onShow={onItemState&&(id=>onItemState(id,{hidden:false}))}
         onAdd={itemActions?newDraft:undefined} error={planItems.error} onRetry={planItems.refresh}
         starosta={itemActions&&planItems.roles.length>0?{count:reviewCount,onOpen:()=>go('terms','starosta')}:undefined}/>}
