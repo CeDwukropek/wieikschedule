@@ -3,6 +3,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import "./styles/global.css";
 import App from "./app/App";
+import * as serviceWorkerRegistration from "./serviceWorkerRegistration";
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
@@ -12,3 +13,6 @@ root.render(
     </AuthProvider>
   </React.StrictMode>
 );
+
+// Opens without a network and keeps itself on the newest version (see src/service-worker.js).
+serviceWorkerRegistration.register();
