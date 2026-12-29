@@ -175,3 +175,31 @@ grupy; kalendarz w Odysseusie i asystent (narzędzia planu po stronie serwera) j
 Wycofanie: flaga na `false` (zmiany znikają z planu, zostają w bazie). Pełne:
 `DROP FUNCTION public.apply_group_schedule_changes(uuid,jsonb); DROP TABLE public.group_schedule_override_history,
 public.group_schedule_overrides; DROP FUNCTION public.guard_group_schedule_override();`
+
+# Audyt 2026-12 — utwardzenie i szybkość (20261228)
+
+Migracja `20261228_audit_hardening` tylko dodaje obiekty i zmienia domyślne uprawnienia:
+
+- `ALTER DEFAULT PRIVILEGES … REVOKE … FROM anon, authenticated`: nowe tabele, sekwencje i funkcje tworzone
+  przez `postgres` nie są już domyślnie dostępne dla klucza anon. Istniejące obiekty się nie zmieniają.
+- indeks `events_active_date_idx (date, start_time)` dla tygodnia wszystkich planów (przeglądanie),
+- widok `event_directory` (prowadzący, sale, przedmioty z liczbą zajęć) z prawem odczytu dla anon. Aplikacja
+  czyta go zamiast całego semestru; bez migracji wraca do starego zapytania, więc kod można wdrożyć wcześniej.
+
+```sh
+cd /home/cedwukropek/wieikschedule-release && ENV=~/.config/wieikschedule/ops.env
+docker run --rm --user "$(id -u):$(id -g)" --env-file "$ENV" \
+  -v /home/cedwukropek/wieikschedule-staging/.staging/backups/production:/out postgres:17-bookworm \
+  sh -c 'pg_dump "$SUPABASE_DB_URL" --schema=public -Fc -f /out/prod-before-20261228-$(date -u +%Y%m%dT%H%M%SZ).dump'
+docker run --rm --env-file "$ENV" -v "$PWD":/repo:ro postgres:17-bookworm \
+  sh -c 'DB_URL="$SUPABASE_DB_URL" sh /repo/ops/release/apply.sh migration 20261228_audit_hardening'
+```
+
+Wycofanie: `DROP VIEW public.event_directory; DROP INDEX public.events_active_date_idx;` oraz
+`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;` (analogicznie
+sekwencje i funkcje), jeśli coś zależało od domyślnych uprawnień.
+
+**Sekrety w Preview.** `vercel-env-upload.cjs` nie wysyła już do Preview klucza service role, klucza Firebase
+Admin ani `SCHEDULE_TOOL_SECRET`. Preview dostaje je tylko z osobnego pliku `/secrets/.env.preview` (projekt
+stagingowy), a skrypt odmawia, gdy wartości są takie jak produkcyjne. Wpisy produkcyjnych sekretów, które już
+są w Preview na Vercelu, trzeba usunąć ręcznie (Settings → Environment Variables, filtr Preview).

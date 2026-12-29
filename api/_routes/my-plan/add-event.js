@@ -47,6 +47,14 @@ module.exports = async function handler(req, res) {
     const scheduleName = String(req.body?.scheduleName || "").trim();
     const reason = String(req.body?.reason || "makeup").trim() || "makeup";
 
+    if (!/^[\w-]{1,64}$/.test(eventId) || scheduleName.length > 256 || !/^[a-z_]{1,32}$/.test(reason)) {
+      return respond(res, 400, {
+        ok: false,
+        error: "BAD_REQUEST",
+        message: "Nieprawidłowe dane zajęć.",
+      });
+    }
+
     if (!eventId) {
       return respond(res, 400, {
         ok: false,
@@ -159,7 +167,8 @@ module.exports = async function handler(req, res) {
     });
   } catch (error) {
     const statusCode = Number(error?.statusCode) || 500;
-    const code = String(error?.code || "ADD_EVENT_FAILED");
+    // Database error codes stay in the server log, not in the answer.
+    const code = statusCode === 401 ? "UNAUTHORIZED" : "ADD_EVENT_FAILED";
 
     return respond(res, statusCode, {
       ok: false,
