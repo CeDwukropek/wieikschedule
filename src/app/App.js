@@ -7,6 +7,11 @@ import TermsPage from "./shell/TermsPage";
 import SearchSheet from "./shell/SearchSheet";
 import ChatDock from "./shell/ChatDock";
 import { usePage } from "./shell/usePage";
+import AbsencesPage from "../features/absences/AbsencesPage";
+import MakeupPanel from "../features/absences/MakeupPanel";
+import { makeupSlots } from "../features/absences/makeupLogic";
+import { useAbsences } from "../features/absences/useAbsences";
+import { absencesEnabled, atRisk, subjectKey as absenceKey, summarize } from "../features/absences/absencesLogic";
 import "./shell/shell.css";
 import { exportPlanPng, pngFileName } from "../features/schedule/export/ExportPngButton";
 import {
@@ -59,6 +64,11 @@ export default function App() {
   const closeChat=useCallback(()=>setChatOpen(false),[]);
   // "Eksport PNG" in the settings: the plan is shown first, then saved as a picture.
   const [pngPending,setPngPending]=useState(false);
+  // Choosing a makeup on the plan after "Nie byłem": the missed class and the chosen slot of another group.
+  const [makeup,setMakeup]=useState(null);
+  const [makeupPick,setMakeupPick]=useState(null);
+  // A question prepared for the assistant (e.g. finding a makeup).
+  const [chatPrompt,setChatPrompt]=useState(null);
   const { user } = useFirebaseAuth();
   const guestId = useGuestId();
   const { savedSettings, isLoading: settingsLoading } = useSettings();
@@ -107,15 +117,32 @@ export default function App() {
   const itemsRange=useMemo(()=>itemsWindow(today),[today]);
   const planItems=usePlanItems({enabled:itemsOn,uid:user?.uid,faculties,window:itemsRange});
   const planReminders=usePlanReminders({enabled:itemsOn,uid:user?.uid});
+  // One's attendance and limits of absences (signed-in only).
+  const absOn=absencesEnabled();
+  const absences=useAbsences({enabled:absOn,uid:user?.uid,faculties});
   // Group changes, entries and one's own plan made on another device show up when the app is opened again.
-  const {refresh:refreshGroup}=group,{refresh:refreshItems}=planItems,{refresh:refreshPersonal}=personal;
+  const {refresh:refreshGroup}=group,{refresh:refreshItems}=planItems,{refresh:refreshPersonal}=personal,{refresh:refreshAbsences}=absences;
   useRefreshOnReturn(useCallback(()=>{
     if(groupOn)refreshGroup();
     if(itemsOn)refreshItems();
     if(personalEnabled&&user)refreshPersonal();
-  },[groupOn,itemsOn,personalEnabled,user,refreshGroup,refreshItems,refreshPersonal]));
+    if(absOn&&user)refreshAbsences();
+  },[groupOn,itemsOn,personalEnabled,user,refreshGroup,refreshItems,refreshPersonal,absOn,refreshAbsences]));
   // Every occurrence of the plan (lectures included, so an entry on a hidden lecture still shows).
   const planEvents=useMemo(()=>mergeEvents({...eventOptions,hideLectures:false,weekStart:null}),[eventOptions]);
+  // Subjects of one's plan (with the groups one attends) and their absences against one's limits.
+  const absenceSummary=useMemo(()=>{
+    if(!absOn)return [];
+    const bySubject=new Map();
+    for(const ev of planEvents){
+      if(!ev.title||ev.ghost)continue;
+      const faculty=facultyOf(ev,schedule.currentSchedule),key=absenceKey(faculty,ev.title);
+      if(!bySubject.has(key))bySubject.set(key,{faculty,subject:ev.title,groups:new Set()});
+      for(const groupName of ev.groups||[])bySubject.get(key).groups.add(groupName);
+    }
+    return summarize({marks:absences.marks,limits:absences.limits,groupLimits:absences.group_limits,
+      subjects:[...bySubject.values()].map(entry=>({...entry,groups:[...entry.groups]}))});
+  },[absOn,planEvents,schedule.currentSchedule,absences.marks,absences.limits,absences.group_limits]);
   const relevantItems=useMemo(()=>visibleItems(planItems.items,planEvents,{scheduleId:schedule.currentSchedule,showAll:view.showAll}),
     [planItems.items,planEvents,schedule.currentSchedule,view.showAll]);
   const items=useMemo(()=>filterItems(relevantItems,{scope:view.entryScope,hiddenKinds:view.hiddenKinds}),
@@ -265,8 +292,21 @@ export default function App() {
   );
   const weekPlaced=useMemo(()=>placeItems(placedItems,navigation.viewedWeekStart,weekEvents),[placedItems,navigation.viewedWeekStart,weekEvents]);
   const dayPlaced=useMemo(()=>placeItems(placedItems,navigation.selectedDayWeekStart,dayEvents),[placedItems,navigation.selectedDayWeekStart,dayEvents]);
-  const weekDays=useMemo(()=>showWeekend(navigation.viewedWeekStart)||weekPlaced.events.some(ev=>ev.day>=5&&!isDayOff(ev))
-    ||Object.keys(weekPlaced.strip).some(day=>Number(day)>=5)?WHOLE_WEEK:WORKDAYS,[showWeekend,navigation.viewedWeekStart,weekPlaced]);
+  const slots=useMemo(()=>makeup?makeupSlots({missed:makeup.ev,date:makeup.date,eventOptions,addedEvents}):[],[makeup,eventOptions,addedEvents]);
+  // While a makeup is chosen, one's own classes are dimmed, the missed one is framed and other groups' slots are added.
+  const weekShown=useMemo(()=>{
+    if(!makeup)return weekPlaced;
+    const viewed=toIsoDate(navigation.viewedWeekStart);
+    const missedId=String(makeup.ev.event_id);
+    return {strip:{},events:[
+      ...weekPlaced.events.map(ev=>String(ev.event_id||'')===missedId&&!ev.ghost?{...ev,missed:true}:{...ev,dim:true}),
+      ...slots.filter(slot=>toIsoDate(slot.weekStart)===viewed).map(slot=>({...slot.ev,id:`makeup-${slot.ev.event_id}`,entries:undefined,
+        makeup:{clash:slot.clash,selected:makeupPick===slot.ev.event_id,
+          onPick:()=>setMakeupPick(previous=>previous===slot.ev.event_id?null:slot.ev.event_id)}})),
+    ]};
+  },[makeup,weekPlaced,slots,makeupPick,navigation.viewedWeekStart]);
+  const weekDays=useMemo(()=>showWeekend(navigation.viewedWeekStart)||weekShown.events.some(ev=>ev.day>=5&&!isDayOff(ev))
+    ||Object.keys(weekShown.strip).some(day=>Number(day)>=5)?WHOLE_WEEK:WORKDAYS,[showWeekend,navigation.viewedWeekStart,weekShown]);
   const reviewCount=useMemo(()=>reviewItems(planItems.items).length,[planItems.items]);
   // The next term not done yet (shown above the plan) and the missed ones (a badge on "Terminy").
   const termSummary=useMemo(()=>{
@@ -358,6 +398,38 @@ export default function App() {
     setDraft({term:slotTerm(inWeek?todayIso:weekStart,start,start),faculty:schedule.currentSchedule});
   };
   const subjects=useMemo(()=>withSubjectColors(schedule.subjects,view.subjectColors),[schedule.subjects,view.subjectColors]);
+  // Shows the week of the missed class with other groups' classes to choose from.
+  const startMakeup=(ev,date)=>{
+    setBrowse({mode:'mine'});
+    setMakeup({ev,date});setMakeupPick(null);
+    view.setViewMode('week');
+    const weeks=Math.round((getWeekStart(date)-getWeekStart(today))/(7*24*60*60*1000));
+    navigation.weekSelection.onChange?.(weeks);
+    go('plan');
+  };
+  const confirmMakeup=planActions?async slot=>{
+    const faculty=slot.ev._sourceScheduleId||schedule.currentSchedule;
+    const {added_event:added,already_added:existed}=await addEventToMyPlan({eventId:slot.ev.event_id,scheduleName:faculty});
+    myPlan.refresh();personal.refresh();
+    setMakeup(null);setMakeupPick(null);
+    setToast({message:`Wpisano odrobienie z grupą ${slot.ev.groups?.join(', ')||'inną'}. Zapytaj prowadzącego o zgodę.`,
+      undo:!existed&&added?.id?async()=>{await myPlan.removeEvent(added.id);personal.refresh();}:undefined});
+  }:undefined;
+  const markByEvent=useMemo(()=>new Map(absences.marks.map(mark=>[String(mark.event_id),mark])),[absences.marks]);
+  const summaryByKey=useMemo(()=>new Map(absenceSummary.map(entry=>[entry.key,entry])),[absenceSummary]);
+  const attendance=absOn&&user&&absences.ready?{
+    markFor:id=>markByEvent.get(String(id))||null,
+    facultyOf:ev=>facultyOf(ev,schedule.currentSchedule),
+    summaryFor:(faculty,subject)=>summaryByKey.get(absenceKey(faculty,subject))||null,
+    onMark:async(ev,status)=>{
+      const previous=markByEvent.get(String(ev.event_id))?.status||null;
+      await absences.mark(ev.event_id,status);
+      setToast({message:status==='absent'?'Zapisano nieobecność.':status==='present'?'Zapisano obecność.':'Usunięto zaznaczenie.',
+        undo:async()=>{await absences.mark(ev.event_id,previous);}});
+    },
+    onOpenPage:()=>go('absences'),
+    onMissed:(ev,date)=>startMakeup(ev,date),
+  }:undefined;
   const planSubjectNames=useMemo(()=>subjectNames(schedule.subjects,effectiveTable.schedule),[schedule.subjects,effectiveTable.schedule]);
   const calendarProps = {
     subjects,
@@ -370,6 +442,7 @@ export default function App() {
     itemActions,
     onCreateAt: itemActions?term=>setDraft({term,faculty:schedule.currentSchedule}):undefined,
     onBrowse: browseFrom,
+    attendance,
   };
   const termsOn=itemsOn&&planItems.available;
   // Another plan is only looked at: no private changes, entries or new terms there.
@@ -380,7 +453,7 @@ export default function App() {
 
   const chatEnabled=process.env.REACT_APP_ENABLE_AI_CHAT!=="false";
   // A section that is not available here (an old link) falls back to the plan.
-  const pages=['plan',...(termsOn?['terms']:[]),'settings'];
+  const pages=['plan',...(termsOn?['terms']:[]),...(absOn?['absences']:[]),'settings'];
   const shownPage=pages.includes(page)?page:'plan';
   useEffect(()=>{if(page!==shownPage)go(shownPage,'',{replace:true});},[page,shownPage,go]);
   const openSearch=useCallback(()=>{setWantDirectory(true);setSearchOpen(true);},[]);
@@ -409,8 +482,9 @@ export default function App() {
     <div className={`app-shell ${chatOpen?"is-chatting":""}`}>
       <AppNav page={shownPage} onGo={target=>go(target)} pages={pages} onSearch={openSearch} onAssistant={openAssistant}
         badges={{terms:{count:termSummary.overdue,tone:'alert',label:`Zaległe terminy: ${termSummary.overdue}`},
+          absences:{count:atRisk(absenceSummary).length,tone:'alert',label:`Przedmioty z wykorzystanym limitem: ${atRisk(absenceSummary).length}`},
           settings:{count:proposals.length,tone:'alert',label:`Zmiany do zatwierdzenia: ${proposals.length}`}}}/>
-      <main className="app-main">
+      <main className={`app-main ${makeup&&shownPage==='plan'?'is-makeup':''}`}>
       {shownPage==='plan'&&<>
       <PlanHeader
         title={browsing?(browse.mode==='free'?'Wolne sale':browse.label||BROWSE_MODES[browse.mode]):'Plan zajęć'}
@@ -484,8 +558,8 @@ export default function App() {
       )):view.viewMode === "week" ? (
         <WeekView
           {...calendarProps}
-          events={weekPlaced.events}
-          strip={weekPlaced.strip}
+          events={weekShown.events}
+          strip={weekShown.strip}
           days={weekDays}
           viewedWeekStart={navigation.viewedWeekStart}
         />
@@ -500,10 +574,29 @@ export default function App() {
         />
       )}
       </>}
+      {makeup&&shownPage==='plan'&&!browsing&&<MakeupPanel missed={makeup.ev} date={makeup.date} slots={slots} selected={makeupPick}
+        viewedWeekStart={navigation.viewedWeekStart}
+        onShowWeek={weekStart=>navigation.weekSelection.onChange?.(Math.round((weekStart-getWeekStart(today))/(7*24*60*60*1000)))}
+        onClose={()=>{setMakeup(null);setMakeupPick(null);}}
+        onConfirm={confirmMakeup}
+        onManual={itemActions?()=>{
+          const start=Number(makeup.ev.start.slice(0,2))*60+Number(makeup.ev.start.slice(3,5));
+          const end=Number(makeup.ev.end.slice(0,2))*60+Number(makeup.ev.end.slice(3,5));
+          setDraft({term:slotTerm(toIsoDate(makeup.date),start,end),faculty:makeup.ev._sourceScheduleId||schedule.currentSchedule});
+          setMakeup(null);setMakeupPick(null);
+        }:undefined}
+        onAsk={chatEnabled?()=>{
+          setChatPrompt(`Znajdź mi odrobienie: ${makeup.ev.title} (${makeup.ev.type||'zajęcia'}), opuszczone ${makeup.date.toLocaleDateString('pl-PL')} o ${makeup.ev.start}.`);
+          setChatOpen(true);
+        }:undefined}/>}
       {shownPage==='terms'&&<TermsPage items={items} hidden={hiddenItems} today={today} available={termsOn}
         onOpen={item=>setOpenItemId(item.id)} onState={onItemState} onShow={onItemState&&(id=>onItemState(id,{hidden:false}))}
         onAdd={itemActions?newDraft:undefined} error={planItems.error} onRetry={planItems.refresh}
         starosta={itemActions&&planItems.roles.length>0?{count:reviewCount,onOpen:()=>setStarostaOpen(true)}:undefined}/>}
+      {shownPage==='absences'&&<AbsencesPage summary={absenceSummary} ready={absences.ready} error={absences.error} onRetry={absences.refresh}
+        signedIn={Boolean(user)} onSaveLimit={absences.setLimit}
+        canSuggest={(faculty,groupName)=>canWriteGroup(planItems.roles,faculty,groupName)}
+        onUnmark={mark=>absences.mark(mark.event_id,null)}/>}
       {shownPage==='settings'&&<Suspense fallback={<p className="page-empty" role="status">Wczytywanie ustawień…</p>}><SettingsPage
         sub={sub}
         onSub={next=>go('settings',next)}
@@ -567,7 +660,7 @@ export default function App() {
         exportState={{ addedEvents, personalReady:personal.ready, planItems:items, reminders:planReminders.reminders, onExportPng:exportPng }}
       /></Suspense>}
       </main>
-      {chatEnabled&&<ChatDock open={chatOpen} onClose={closeChat} chatState={{
+      {chatEnabled&&<ChatDock open={chatOpen} onClose={closeChat} prompt={chatPrompt} onPromptUsed={()=>setChatPrompt(null)} chatState={{
           scheduleName: schedule.currentSchedule,
           selectedGroups: schedule.studentGroups,
           externalSelections: schedule.activeExternalSelections.map(item=>({

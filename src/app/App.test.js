@@ -65,3 +65,14 @@ test("an old or unknown section address shows the plan", () => {
   expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
   expect(window.location.pathname).toBe("/");
 });
+
+test("with absences on, the Nieobecności section asks a guest to sign in", () => {
+  const flag = process.env.REACT_APP_ABSENCES;
+  process.env.REACT_APP_ABSENCES = "true";
+  try {
+    render(<App />);
+    fireEvent.click(screen.getByRole("link", { name: "Nieobecności" }));
+    expect(window.location.pathname).toBe("/nieobecnosci");
+    expect(screen.getByText("Zaloguj się w Ustawieniach, aby zapisywać nieobecności i limity.")).toBeInTheDocument();
+  } finally { process.env.REACT_APP_ABSENCES = flag; }
+});

@@ -27,6 +27,7 @@ const DayView = forwardRef(function DayView(
     onCreateAt,
     dimPast = false,
     onBrowse,
+    attendance,
   },
   ref,
 ) {
@@ -191,6 +192,7 @@ const DayView = forwardRef(function DayView(
         onItemState={onItemState}
         itemActions={itemActions}
         onBrowse={onBrowse}
+        attendance={attendance}
       />}
     </div>
   );

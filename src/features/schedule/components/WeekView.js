@@ -28,6 +28,7 @@ const WeekView = forwardRef(function WeekView(
     onCreateAt,
     dimPast = false,
     onBrowse,
+    attendance,
   },
   ref,
 ) {
@@ -250,6 +251,7 @@ const WeekView = forwardRef(function WeekView(
         onItemState={onItemState}
         itemActions={itemActions}
         onBrowse={onBrowse}
+        attendance={attendance}
       />}
     </div>
   );

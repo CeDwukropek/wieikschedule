@@ -13,7 +13,7 @@ const MIN_CHAT_HEIGHT = 200;
 
 // The AI assistant: opened from the Plan header (or the side menu on a computer), it takes the bottom of the screen
 // with the conversation above the message field. "Wróć" closes it; the conversation stays for the visit.
-export default function ChatDock({ open, onClose, chatState }) {
+export default function ChatDock({ open, onClose, chatState, prompt, onPromptUsed }) {
   const {
     scheduleName,
     selectedGroups,
@@ -97,6 +97,12 @@ export default function ChatDock({ open, onClose, chatState }) {
   }, [open]);
 
   useEffect(() => { if (messages.length > 0) setIsChatWindowOpen(true); }, [messages.length]);
+  // A question prepared elsewhere (e.g. "find me a makeup") lands in the field, ready to send or change.
+  useEffect(() => {
+    if (!open || !prompt) return;
+    setInput(prompt);
+    onPromptUsed?.();
+  }, [open, prompt, setInput, onPromptUsed]);
 
   useEffect(() => {
     if (!open) return undefined;

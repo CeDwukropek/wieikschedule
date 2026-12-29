@@ -203,3 +203,19 @@ sekwencje i funkcje), jeśli coś zależało od domyślnych uprawnień.
 Admin ani `SCHEDULE_TOOL_SECRET`. Preview dostaje je tylko z osobnego pliku `/secrets/.env.preview` (projekt
 stagingowy), a skrypt odmawia, gdy wartości są takie jak produkcyjne. Wpisy produkcyjnych sekretów, które już
 są w Preview na Vercelu, trzeba usunąć ręcznie (Settings → Environment Variables, filtr Preview).
+
+# Redesign, etap 3 — nieobecności (20261229)
+
+Nowe tabele, nic istniejącego się nie zmienia: `attendance` (własne „Byłem / Nie byłem” dla wystąpienia zajęć),
+`absence_limits` (własny limit na przedmiot) i `group_absence_limits` (limit proponowany grupie przez starostę;
+tylko wypełnia pole, każdy zapisuje swój). Zapisuje wyłącznie API (service_role), jak inne prywatne tabele.
+Zakładka „Nieobecności” i przyciski obecności pokazują się dopiero z flagą `REACT_APP_ABSENCES=true`, więc kolejność:
+
+1. Migracja (po kopii jak wyżej):
+   ```sh
+   docker run --rm --env-file "$ENV" -v "$PWD":/repo:ro postgres:17-bookworm \
+     sh -c 'DB_URL="$SUPABASE_DB_URL" sh /repo/ops/release/apply.sh migration 20261229_absences'
+   ```
+2. `REACT_APP_ABSENCES=true` w Vercelu (Production) i ponowny deploy.
+
+Wycofanie: wyłączyć flagę, potem `DROP TABLE public.attendance, public.absence_limits, public.group_absence_limits;`.

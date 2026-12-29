@@ -7,11 +7,12 @@ import ClassPlanActions from '../../my-plan/ClassPlanActions';
 import PlanItemSummary from '../../plan-items/PlanItemSummary';
 import PlanItemForm from '../../plan-items/PlanItemForm';
 import MakeupOptions from '../../plan-items/MakeupOptions';
+import AttendanceControls from '../../absences/AttendanceControls';
 import { timeToMinutes } from '../../../utils/time';
 
 const isoDate = value => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 
-export default function EventDetailsDialog({ ev, subjects, date, onClose, planActions, onItemState, itemActions, onBrowse }) {
+export default function EventDetailsDialog({ ev, subjects, date, onClose, planActions, onItemState, itemActions, onBrowse, attendance }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [busy, setBusy] = useState(false);
@@ -98,6 +99,7 @@ export default function EventDetailsDialog({ ev, subjects, date, onClose, planAc
             {ev.entries.filter(item => !item.draft).map(item => <PlanItemSummary key={item.id} item={item} onState={onItemState} actions={itemActions}
               onEdit={entry => setEntryForm({ type: 'edit', item: entry })}/>)}
           </section>}
+          <AttendanceControls ev={ev} date={date} attendance={attendance} onClose={onClose}/>
           {/* With private changes available, adding sits among the class's actions; otherwise on its own. */}
           {addEntry && !(planActions && ev.event_id) && <button type="button" className="event-details-add-entry" onClick={addEntry}>
             <CalendarPlus size={16}/>Dodaj kolokwium lub termin</button>}
