@@ -56,6 +56,11 @@ function EntryMarks({ entries, compact }) {
       data-draft={item.draft || undefined} title={`${item.draft ? "Szkic — " : ""}${kindOf(item).label}: ${item.title}`}>{item.state === "review" ? "⚠ " : ""}{compact ? kindOf(item).short : `${kindOf(item).label}: ${item.title}`}</span>)}
   </span>;
 }
+// Kinds of the entries on a class (kolokwium, sprawozdanie, …), each once, in the order of the entries.
+export function termKinds(entries = []) {
+  const seen = new Set();
+  return entries.map(kindOf).filter(kind => !seen.has(kind.label) && seen.add(kind.label));
+}
 const entriesLabel = ev => ev.entries?.length ? `, ${ev.entries.map(item => `${kindOf(item).label}: ${item.title}`).join(", ")}` : "";
 
 export default function EventCard({
@@ -114,11 +119,15 @@ export default function EventCard({
     </button>
   );
 
+  // A class with a kolokwium, report or entry test gets a frame and a top band in the kind's colour, so that it is
+  // found at a glance.
+  const terms = ev.ghost ? [] : termKinds(ev.entries);
   if (compact) return (
     <button
       type="button"
       className={`week-event-card ${ev.__optimistic === 'adding' ? 'event-card-optimistic' : ''}`}
-      style={{ backgroundColor: eventTint }}
+      style={{ backgroundColor: eventTint, ...(terms.length ? { "--term": terms[0].color } : {}) }}
+      data-term={terms.length ? true : undefined}
       onClick={() => onOpenDetails?.(ev)}
       aria-label={`${ev.ghost ? ghostLabel(ev) + ': ' : ''}${subj.name}, ${ev.type || 'zajęcia'}, ${ev.start}–${ev.end}${ev.ghost === 'moved-from' ? ' ' + movedToLabel(ev) : ''}${ev.groups?.length ? ', ' + ev.groups.join(', ') : ''}${entriesLabel(ev)}. Pokaż szczegóły`}
       aria-haspopup="dialog"
@@ -126,6 +135,10 @@ export default function EventCard({
       data-modified={(!ev.ghost && (ev.personal_override || ev.group_override)) || undefined}
       data-ghost={ev.ghost || undefined}
     >
+      {terms.length > 0 && <span className="week-event-band" aria-hidden="true">
+        <span className="week-event-band-short">{terms.map(kind => kind.short).join(" · ")}</span>
+        <span className="week-event-band-long">{terms.map(kind => kind.label).join(" · ")}</span>
+      </span>}
       <span className={`week-event-color ${colorClass}`} style={customColor ? { backgroundColor: customColor } : undefined} aria-hidden="true" />
       <span className="week-event-content">
         <span className="week-event-time">
@@ -134,7 +147,7 @@ export default function EventCard({
           <span className="week-event-room">{ev.ghost === 'moved-from' ? movedToLabel(ev) : ev.note ?? ev.room}</span>
         </span>
         <span className="week-event-title">{subj.name}</span>
-        <EntryMarks entries={ev.entries} compact />
+        {!terms.length && <EntryMarks entries={ev.entries} compact />}
       </span>
     </button>
   );
@@ -163,7 +176,8 @@ export default function EventCard({
         isExternal ? "border border-amber-400/70" : ""
       } ${ev?.__optimistic === "adding" ? "event-card-optimistic" : ""} ${ev?.ghost ? "day-event-ghost" : ""}`}
       data-ghost={ev?.ghost || undefined}
-      style={{ backgroundColor: eventTint }}
+      data-term={terms.length ? true : undefined}
+      style={{ backgroundColor: eventTint, ...(terms.length ? { "--term": terms[0].color } : {}) }}
     >
       <div className={`${colorClass} w-1 shrink-0`} style={customColor ? { backgroundColor: customColor } : undefined} />
 

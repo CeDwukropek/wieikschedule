@@ -1,16 +1,16 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import SettingsPanel from "./SettingsPanel";
+import SettingsPage from "./SettingsPage";
 
 jest.mock("../auth/GoogleSignInButton", () => () => null);
 jest.mock("./AiSettings", () => () => <h3>Asystent AI</h3>);
+jest.mock("../../app/FAQ", () => () => null);
 
-const panel = { isOpen: true, onToggle: jest.fn() };
 const filters = { groupConfigs: [], studentGroups: {} };
 
 test("both dropdowns hide all while retaining real schedules and the original data", () => {
   const options = ["AwP4.0s2", "EE1s1", "EE2s2", "EiAs1", "EiAs3", "all", " ALL "]
     .map(id => ({ id, name: id }));
-  render(<SettingsPanel panelState={panel} filterState={filters}
+  render(<SettingsPage sub="plan" filterState={filters}
     scheduleState={{ currentSchedule: "AwP4.0s2", timetableOptions: options }}
     groupSetState={{ externalSelections: [{ id: "new", scheduleId: "" }] }} />);
   // The plan selector and the extra-group plan selector are the ones listing plans.
@@ -23,35 +23,34 @@ test("both dropdowns hide all while retaining real schedules and the original da
 });
 
 test("the saved-plan fallback cannot reintroduce all when the catalog is empty", () => {
-  render(<SettingsPanel panelState={panel} filterState={filters}
+  render(<SettingsPage sub="plan" filterState={filters}
     scheduleState={{ currentSchedule: "all", timetableOptions: [] }} />);
   expect(screen.getAllByRole("option").some(option => option.value === "all")).toBe(false);
 });
 
-describe("AI and integrations live in their own tab", () => {
+describe("settings are a list of groups, each on its own subpage", () => {
   const flags = { personal: process.env.REACT_APP_PERSONAL_SCHEDULE };
   beforeEach(() => { process.env.REACT_APP_PERSONAL_SCHEDULE = "true"; localStorage.clear(); });
   afterEach(() => { process.env.REACT_APP_PERSONAL_SCHEDULE = flags.personal; });
 
-  test("the plan tab opens every time, also after the integrations tab was used", () => {
-    const props = { panelState: panel, filterState: filters,
-      scheduleState: { currentSchedule: "EiAs3", timetableOptions: [{ id: "EiAs3", name: "EiAs3" }] } };
-    const { unmount } = render(<SettingsPanel {...props} />);
-    expect(screen.getByRole("tab", { name: "Plan" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("combobox", { name: "Plan zajęć" })).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Asystent AI" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Integracje" }));
-    expect(screen.getByRole("heading", { name: "Asystent AI" })).toBeVisible();
+  test("a group opens its subpage and the back button returns to the list", () => {
+    const onSub = jest.fn();
+    const props = { filterState: filters, onSub, scheduleState: { currentSchedule: "EiAs3", timetableOptions: [{ id: "EiAs3", name: "EiAs3" }] } };
+    const { rerender } = render(<SettingsPage {...props} />);
     expect(screen.queryByRole("combobox", { name: "Plan zajęć" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "Integracje" })).toBeVisible();
-    unmount();
-    render(<SettingsPanel {...props} />);
-    expect(screen.getByRole("tab", { name: "Plan" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("button", { name: /Plan i grupy/ }));
+    expect(onSub).toHaveBeenLastCalledWith("plan");
+    rerender(<SettingsPage {...props} sub="plan" />);
+    expect(screen.getByRole("combobox", { name: "Plan zajęć" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Wróć do ustawień" }));
+    expect(onSub).toHaveBeenLastCalledWith("");
+    rerender(<SettingsPage {...props} sub="integracje" />);
+    expect(screen.getByRole("heading", { name: "Asystent AI" })).toBeVisible();
   });
 
-  test("\"Mój plan\" opens from the plan tab with the number of changes", () => {
+  test("\"Mój plan\" opens from the list with the number of changes", () => {
     const onOpen = jest.fn();
-    render(<SettingsPanel panelState={panel} filterState={filters} viewState={{ myPlan: { count: 3, proposals: 1, onOpen } }}
+    render(<SettingsPage filterState={filters} viewState={{ myPlan: { count: 3, proposals: 1, onOpen } }}
       scheduleState={{ currentSchedule: "EiAs3", timetableOptions: [] }} />);
     const button = screen.getByRole("button", { name: /Moje zmiany w planie/ });
     expect(button).toHaveTextContent("3");
@@ -60,9 +59,14 @@ describe("AI and integrations live in their own tab", () => {
     expect(onOpen).toHaveBeenCalled();
   });
 
-  test("without AI features there are no tabs", () => {
+  test("without AI features there is no integrations group, and refreshing reports the result", async () => {
     process.env.REACT_APP_PERSONAL_SCHEDULE = "false";
-    render(<SettingsPanel panelState={panel} filterState={filters} scheduleState={{ currentSchedule: "EiAs3", timetableOptions: [] }} />);
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    const onRefresh = jest.fn().mockRejectedValue(new Error("Brak sieci"));
+    render(<SettingsPage filterState={filters} onRefresh={onRefresh} scheduleState={{ currentSchedule: "EiAs3", timetableOptions: [] }} />);
+    expect(screen.queryByRole("button", { name: /Integracje/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Odśwież plan/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Odśwież plan/ }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Brak sieci")).toBeInTheDocument();
   });
 });

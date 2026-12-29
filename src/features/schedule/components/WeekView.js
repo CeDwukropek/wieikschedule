@@ -1,6 +1,6 @@
 import { getWeekStart, toIsoDate } from "../../../utils/date";
-import EventCard from "./EventCard";
-import React, { forwardRef, useEffect, useState } from "react";
+import EventCard, { termKinds } from "./EventCard";
+import React, { forwardRef, useEffect, useMemo, useState } from "react";
 import EventDetailsDialog from "./EventDetailsDialog";
 import { createTimeSlots } from "../logic/timeSlots";
 import { buildEventLayout } from "../logic/eventLayout";
@@ -48,6 +48,12 @@ const WeekView = forwardRef(function WeekView(
   const shortDayNames = ["Pon.", "Wt.", "Śr.", "Czw.", "Pt.", "Sob.", "Nd."];
   // Whole-day entries get their own row under the dates only in weeks that have some.
   const hasStrip = DAYS.some(day => strip[day]?.length);
+  // Kinds of terms on each day's classes, shown next to the day's name.
+  const dayTerms = useMemo(() => {
+    const byDay = {};
+    for (const ev of events) if (!ev.ghost && ev.entries?.length) (byDay[ev.day] ||= []).push(...ev.entries);
+    return Object.fromEntries(Object.entries(byDay).map(([day, entries]) => [day, termKinds(entries)]));
+  }, [events]);
   const firstSlotRow = hasStrip ? 4 : 3;
   const openDetails = ev => ev.planItem ? onOpenItem?.(ev.planItem) : setSelectedEvent(ev);
 
@@ -107,6 +113,9 @@ const WeekView = forwardRef(function WeekView(
             }}
           >
             <span className="week-day-long">{dayNames[dayIndex]}</span><abbr className="week-day-short" title={dayNames[dayIndex]}>{shortDayNames[dayIndex]}</abbr>
+            {dayTerms[dayIndex]?.length > 0 && <span className="week-day-terms" aria-label={`Terminy na zajęciach: ${dayTerms[dayIndex].map(kind => kind.label).join(", ")}`}>
+              {dayTerms[dayIndex].map(kind => <span key={kind.label} className="week-day-term" style={{ "--kind": kind.color }} aria-hidden="true">{kind.short}</span>)}
+            </span>}
           </div>
         ))}
 
