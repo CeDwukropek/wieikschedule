@@ -25,8 +25,11 @@ export function useGroupChanges({ enabled, faculties }) {
   }, [plans, version]);
   const refresh = useCallback(() => setVersion(value => value + 1), []);
   // Saved at once for everyone; returns the changes that undo it.
-  const apply = useCallback(async changes => {
-    const data = await groupChangesRequest('group-apply', { method: 'POST', body: { changes } });
+  // An agent's preview goes through group-confirm-agent, which saves only the changes signed with it.
+  const apply = useCallback(async (changes, proposal) => {
+    const data = proposal
+      ? await groupChangesRequest('group-confirm-agent', { method: 'POST', body: { proposal } })
+      : await groupChangesRequest('group-apply', { method: 'POST', body: { changes } });
     setState(previous => {
       const byEvent = new Map(previous.changes.map(change => [change.event_id, change]));
       data.results.forEach(({ event_id: id, current }) => (current ? byEvent.set(id, current) : byEvent.delete(id)));

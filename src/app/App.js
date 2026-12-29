@@ -34,10 +34,12 @@ import {canWriteGroup,classGroup,facultyOf,makeupItem,slotTerm,subjectsOf,termsL
 import {usePlanReminders} from '../features/plan-items/usePlanReminders';
 import {reviewItems} from '../features/plan-items/planRoles';
 import {useRefreshOnReturn} from '../lib/useRefreshOnReturn';
+import {useToday} from '../lib/useToday';
 import {subjectNames,withSubjectColors} from '../features/schedule/logic/subjectColors';
 import {BROWSE_MODES,browseFromSearch,browseSearch,browseTimetable,cleanRoom,roomKey,subjectKey} from '../features/browse/browseLogic';
 import {useBrowse} from '../features/browse/useBrowse';
 import FreeRoomsView from '../features/browse/FreeRoomsView';
+const NO_EVENTS=[];
 
 const WORKDAYS=[0,1,2,3,4],WHOLE_WEEK=[0,1,2,3,4,5,6];
 
@@ -90,7 +92,7 @@ export default function App() {
   );
   // Kolokwia, deadlines and other entries of the shown plans; group entries also for guests.
   const itemsOn=planItemsEnabled();
-  const [today]=useState(()=>new Date());
+  const today=useToday();
   const itemsRange=useMemo(()=>itemsWindow(today),[today]);
   const planItems=usePlanItems({enabled:itemsOn,uid:user?.uid,faculties,window:itemsRange});
   const planReminders=usePlanReminders({enabled:itemsOn,uid:user?.uid});
@@ -183,8 +185,8 @@ export default function App() {
     setToast({message,undo:async()=>{await personal.applyBatch(undo);myPlan.refresh();}});
   };
   // A starosta's change for the whole group; everyone sees it, so the toast can undo it at once.
-  const applyGroupChange=async(changes,message)=>{
-    const undo=await group.apply(changes);
+  const applyGroupChange=async(changes,message,proposal)=>{
+    const undo=await group.apply(changes,proposal);
     setToast({message,undo:async()=>{await group.apply(undo);}});
   };
   // Makeup at another group: the class joins the plan (as added classes do) with a private entry on it.
@@ -224,8 +226,11 @@ export default function App() {
   const groupGhosts=useCallback(weekStart=>ghostEvents(groupGhostItems,{faculties:[schedule.currentSchedule],weekStart,
     hideLectures:view.hideLectures,forGroup:true,groups:schedule.studentGroups,showAll:view.showAll}),
     [groupGhostItems,schedule.currentSchedule,view.hideLectures,schedule.studentGroups,view.showAll]);
+  // Only the shown view is built (each build merges the whole plan); a day in the shown week reuses the week's events.
+  const isWeekView=view.viewMode==='week';
+  const sameWeek=toIsoDate(navigation.selectedDayWeekStart)===toIsoDate(navigation.viewedWeekStart);
   const weekEvents = useMemo(
-    () => [
+    () => !isWeekView&&!sameWeek?NO_EVENTS:[
       ...mergeEvents({
         ...eventOptions,
         weekStart: navigation.viewedWeekStart,
@@ -234,10 +239,10 @@ export default function App() {
       ...(showGhosts?ghostEvents(personal.items,{faculties:ghostFaculties,weekStart:navigation.viewedWeekStart,hideLectures:view.hideLectures}):[]),
       ...groupGhosts(navigation.viewedWeekStart),
     ],
-    [eventOptions, navigation.viewedWeekStart, addedEvents, showGhosts, personal.items, ghostFaculties, view.hideLectures, groupGhosts],
+    [isWeekView, sameWeek, eventOptions, navigation.viewedWeekStart, addedEvents, showGhosts, personal.items, ghostFaculties, view.hideLectures, groupGhosts],
   );
   const dayEvents = useMemo(
-    () => [
+    () => isWeekView?NO_EVENTS:sameWeek?weekEvents:[
       ...mergeEvents({
         ...eventOptions,
         weekStart: navigation.selectedDayWeekStart,
@@ -246,7 +251,7 @@ export default function App() {
       ...(showGhosts?ghostEvents(personal.items,{faculties:ghostFaculties,weekStart:navigation.selectedDayWeekStart,hideLectures:view.hideLectures}):[]),
       ...groupGhosts(navigation.selectedDayWeekStart),
     ],
-    [eventOptions, navigation.selectedDayWeekStart, addedEvents, showGhosts, personal.items, ghostFaculties, view.hideLectures, groupGhosts],
+    [isWeekView, sameWeek, weekEvents, eventOptions, navigation.selectedDayWeekStart, addedEvents, showGhosts, personal.items, ghostFaculties, view.hideLectures, groupGhosts],
   );
   const weekPlaced=useMemo(()=>placeItems(placedItems,navigation.viewedWeekStart,weekEvents),[placedItems,navigation.viewedWeekStart,weekEvents]);
   const dayPlaced=useMemo(()=>placeItems(placedItems,navigation.selectedDayWeekStart,dayEvents),[placedItems,navigation.selectedDayWeekStart,dayEvents]);
@@ -431,7 +436,7 @@ export default function App() {
           onDrafts: setDrafts,
           // Changes for the whole group prepared by the agent (admin: any plan and group), saved like a change by hand.
           onConfirmGroupChanges: groupOn&&user?async proposal=>applyGroupChange(proposal.changes,
-            proposal.changes.length===1?'Zapisano zmianę dla grupy.':`Zapisano zmiany dla grupy (${proposal.changes.length}).`):undefined,
+            proposal.changes.length===1?'Zapisano zmianę dla grupy.':`Zapisano zmiany dla grupy (${proposal.changes.length}).`,proposal):undefined,
           onConfirmEntries: async body=>{
             const data=await planItemsRequest('confirm-agent',{method:'POST',body});
             planItems.refresh();

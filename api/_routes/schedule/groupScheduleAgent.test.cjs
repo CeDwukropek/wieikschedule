@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 process.env.SCHEDULE_TOOL_SECRET='synthetic-test-master-secret-'.repeat(3);
-const {findPlanClasses,prepareGroupChanges,canWrite}=require('../../_lib/groupScheduleAgent');
+const {findPlanClasses,prepareGroupChanges,verifiedPreviewChanges,canWrite}=require('../../_lib/groupScheduleAgent');
 const {issueContext,readContext,dispatch,availableTools}=require('../../_lib/scheduleTools');
 const {applyGroupChanges}=require('../../_lib/groupSchedule');
 function chainDb(tables){
@@ -70,4 +70,19 @@ test('"auto" lets the agent pick the operation; group tools only with a role',as
   assert.ok(availableTools(claims,[{role:'admin'}]).some(tool=>tool.name==='schedule.prepare_group_changes'));
   assert.ok(!availableTools({...claims,intent:'query'},[{role:'admin'}]).some(tool=>tool.name==='schedule.prepare_group_changes'));
   await assert.rejects(dispatch({...claims,intent:'query'},'schedule.prepare_group_changes',{changes:[]}),{code:'INTENT_REQUIRED'});
+});
+
+test('a group preview saves only as signed, for the same person and before it expires',async()=>{
+  const ctx={db:db([{role:'admin'}]),userId:'u'};
+  const now=new Date('2026-12-15T10:00:00Z');
+  const {proposal}=await prepareGroupChanges(ctx,{changes:[{event_id:A,action:'cancel'}]},{},now);
+  assert.deepEqual(verifiedPreviewChanges(ctx,{proposal},now),proposal.changes);
+  // A server between the tool and the app shows one change and adds another: refused.
+  const swapped={...proposal,changes:[...proposal.changes,{event_id:C,operation:'upsert',action:'cancel',patch:{},reason:null,revision:null}]};
+  assert.throws(()=>verifiedPreviewChanges(ctx,{proposal:swapped},now),{code:'INVALID_PREVIEW'});
+  const relabelled={...proposal,items:[{...proposal.items[0],subject:'Inne'}]};
+  assert.throws(()=>verifiedPreviewChanges(ctx,{proposal:relabelled},now),{code:'INVALID_PREVIEW'});
+  assert.throws(()=>verifiedPreviewChanges({...ctx,userId:'other'},{proposal},now),{code:'INVALID_PREVIEW'});
+  assert.throws(()=>verifiedPreviewChanges(ctx,{proposal:{...proposal,signature:undefined}},now),{code:'INVALID_PREVIEW'});
+  assert.throws(()=>verifiedPreviewChanges(ctx,{proposal},new Date('2026-12-15T13:00:00Z')),{code:'PREVIEW_EXPIRED'});
 });

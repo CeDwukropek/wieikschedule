@@ -8,6 +8,7 @@ module.exports=route({
   'context':require('../_routes/schedule/context'),
   'group-apply':require('../_routes/schedule/group-apply'),
   'group-changes':require('../_routes/schedule/group-changes'),
+  'group-confirm-agent':require('../_routes/schedule/group-confirm-agent'),
   'models':require('../_routes/schedule/models'),
   'overrides':require('../_routes/schedule/overrides'),
   'pending':require('../_routes/schedule/pending'),

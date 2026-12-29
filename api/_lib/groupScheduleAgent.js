@@ -6,6 +6,7 @@
 // in the app, which saves it through the regular group-apply endpoint.
 const crypto=require('node:crypto');
 const schedule=require('./schedule');
+const {sign,verify}=require('./toolSecret');
 const {pages,clock}=require('./scheduleQueries');
 const {normalize,eventKind,resolveSubject,belongsToUser,KINDS}=require('./scheduleSearch');
 const {myRoles}=require('./planItems');
@@ -14,7 +15,7 @@ const {fail,keys,text}=schedule;
 const FIELDS='id,faculty,date,start_time,duration_min,subject,instructor,room,group,type,status';
 const CHANGE_FIELDS='event_id,action,patch,reason,revision';
 const SHOWN=['date','start_time','duration_min','room','instructor'];
-const MAX_CHANGES=40,MAX_DAYS=31;
+const MAX_CHANGES=40,MAX_DAYS=31,PREVIEW_HOURS=2;
 const pick=row=>row?Object.fromEntries(SHOWN.map(key=>[key,row[key]??null])):null;
 const groupOf=row=>String(row?.group||'').trim()||null;
 const isDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
@@ -76,7 +77,7 @@ async function findPlanClasses(ctx,selection,args,now=new Date()){
 }
 
 // A preview of changes for everyone who has the classes: cancel (with an optional note), modify or restore.
-async function prepareGroupChanges(ctx,args,{allowed=['cancel','modify','restore']}={}){
+async function prepareGroupChanges(ctx,args,{allowed=['cancel','modify','restore']}={},now=new Date()){
   keys(args,['changes']);
   if(!Array.isArray(args.changes)||!args.changes.length||args.changes.length>MAX_CHANGES)
     fail(422,'INVALID_CHANGES',`Przygotuj od 1 do ${MAX_CHANGES} zmian naraz.`);
@@ -117,8 +118,24 @@ async function prepareGroupChanges(ctx,args,{allowed=['cancel','modify','restore
       reason:change.reason??null});
   }
   const count=changes.length;
+  const proposal={type:'group_changes',id:crypto.randomUUID(),admin:isAdmin(roles),
+    expires_at:new Date(now.getTime()+PREVIEW_HOURS*3600000).toISOString(),changes,items};
   return {status:'prepared',
     message:`Przygotowałem podgląd ${count===1?'zmiany':'zmian'} dla grupy (${count}). Zatwierdź w aplikacji — nic nie zostało zapisane.`,
-    proposal:{type:'group_changes',id:crypto.randomUUID(),admin:isAdmin(roles),changes,items}};
+    proposal:{...proposal,signature:sign(signedPreview(ctx.userId,proposal))}};
 }
-module.exports={findPlanClasses,prepareGroupChanges,groupAgentRoles,canWrite};
+// The signature covers what is saved (changes) and what the card shows (items), for this person only, so a preview
+// passed back through the agent's server cannot show one change and save another.
+const signedPreview=(userId,proposal)=>JSON.stringify(['group-changes-preview-v1',userId,proposal.id,proposal.expires_at,
+  proposal.changes,proposal.items]);
+// The changes of a preview exactly as the tool prepared them; group-apply then saves them like changes by hand.
+function verifiedPreviewChanges(ctx,body,now=new Date()){
+  keys(body,['proposal']);
+  const proposal=body.proposal;
+  if(!proposal||proposal.type!=='group_changes'||!Array.isArray(proposal.changes)||!Array.isArray(proposal.items)
+    ||!verify(signedPreview(ctx.userId,proposal),proposal.signature))
+    fail(422,'INVALID_PREVIEW','Ten podgląd nie pochodzi z narzędzi planu albo należy do innego konta.');
+  if(!(Date.parse(proposal.expires_at)>now.getTime()))fail(409,'PREVIEW_EXPIRED','Podgląd wygasł. Poproś agenta o nowy.');
+  return proposal.changes;
+}
+module.exports={findPlanClasses,prepareGroupChanges,verifiedPreviewChanges,groupAgentRoles,canWrite};
