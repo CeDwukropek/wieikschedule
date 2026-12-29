@@ -52,3 +52,11 @@ test('an empty plan explains how to make changes',()=>{
   render(<MyPlanPanel {...props({items:[],proposals:[]})}/>);
   expect(screen.getByText(/Kliknij zajęcia w kalendarzu/)).toBeInTheDocument();
 });
+test('as a settings subpage it is a page with a way back, not a dialog',()=>{
+  const p=props();render(<MyPlanPanel asPage {...p}/>);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'Moje zmiany w planie'})).toBeInTheDocument();
+  expect(screen.getByText('Wcześniejsze (1)')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Wróć do ustawień'}));
+  expect(p.onClose).toHaveBeenCalled();
+});

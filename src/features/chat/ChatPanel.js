@@ -1,6 +1,6 @@
 import "./ChatPanel.css";
 import { useEffect, useRef } from "react";
-import { Bot, Maximize2, Minimize2, Trash2 } from "lucide-react";
+import { Bot, Maximize2, Minimize2, Trash2, X } from "lucide-react";
 import SlotChoicesMessage from "./SlotChoicesMessage";
 import SchedulePlanMessage from "./SchedulePlanMessage";
 import PlanItemsPreview from "./PlanItemsPreview";
@@ -95,6 +95,7 @@ export default function ChatPanel({
   large=false,
   onToggleLarge,
   onResizeStart,
+  onClose,
 }) {
   const messagesContainerRef = useRef(null);
   const shouldStickToBottomRef = useRef(true);
@@ -178,7 +179,7 @@ export default function ChatPanel({
         aria-label="Zmień wysokość czatu (przeciągnij)" onPointerDown={onResizeStart}/>}
       <div className="dock-chat-header">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white">Chat AI</p>
+          <p className="text-base font-bold text-white">Asystent</p>
           <p className="truncate text-[11px] text-neutral-400">
             {scheduleName ? `Plan: ${scheduleName}` : "Asystent Twojego planu"}
           </p>
@@ -216,6 +217,15 @@ export default function ChatPanel({
           >
             <Trash2 size={14} />
           </button>
+          {onClose && <button
+            type="button"
+            onClick={onClose}
+            className="h-9 w-9 rounded-full bg-neutral-800 text-neutral-100 flex items-center justify-center"
+            aria-label="Zamknij asystenta"
+            title="Wróć do aplikacji"
+          >
+            <X size={18} />
+          </button>}
         </div>
       </div>
 

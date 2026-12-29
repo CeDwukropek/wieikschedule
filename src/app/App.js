@@ -82,12 +82,11 @@ export default function App() {
   const view = useViewSettings(savedSettings);
   const schedule = useScheduleManager(savedSettings, { settingsLoading });
   const personalEnabled=process.env.REACT_APP_PERSONAL_SCHEDULE==='true';
-  const [planOpen,setPlanOpen]=useState(false);
   const [shownItem,setShownItem]=useState(null);
   const [toast,setToast]=useState(null);
   // A new entry at a free time chosen in the grid (or with the "Dodaj termin" button).
   const [draft,setDraft]=useState(null);
-  useEffect(()=>{setPlanOpen(false);setShownItem(null);setToast(null);setDraft(null);},[user?.uid,schedule.currentSchedule]);
+  useEffect(()=>{setShownItem(null);setToast(null);setDraft(null);},[user?.uid,schedule.currentSchedule]);
   const dismissToast=useCallback(()=>setToast(null),[]);
   const personal=usePersonalPlan(user,personalEnabled);
   const faculties=useMemo(()=>[...new Set([schedule.currentSchedule,...schedule.activeExternalSelections.map(item=>item.scheduleId)].filter(Boolean))],
@@ -179,7 +178,6 @@ export default function App() {
   const busyWeekend=useMemo(()=>busyWeekendDays(planEvents,placedItems),[planEvents,placedItems]);
   const busyDay=useCallback(date=>busyWeekend.has(date),[busyWeekend]);
   const [openItemId,setOpenItemId]=useState(null);
-  const [starostaOpen,setStarostaOpen]=useState(false);
   const openItem=planItems.items.find(item=>item.id===openItemId&&!item.my_state?.hidden);
   const onItemState=user&&itemsOn?planItems.setItemState:undefined;
   const navigation = useScheduleNavigation({
@@ -497,7 +495,7 @@ export default function App() {
     canNext:weekMode?navigation.weekNavigation.canGoNextWeek:navigation.dayNavigation.canGoNextDay});
   // Page fade on a tab change; the plan slides in from the side the week or day came from.
   const mainRef=useRef(null);
-  usePageTransition(mainRef,shownPage);
+  usePageTransition(mainRef,`${shownPage}/${sub}`);
   const dayIndex=weekMode?0:parseDaySelection(navigation.daySelection.selection,(today.getDay()+6)%7).dayIndex;
   const planPosition=weekMode?navigation.viewedWeekStart?.getTime?.():navigation.selectedDayWeekStart?.getTime?.()+dayIndex*864e5;
   useSlideOnChange(swipeRef,planPosition,`${view.viewMode}:${browse.mode}:${browse.key||''}:${shownPage}`);
@@ -509,7 +507,7 @@ export default function App() {
     group.refresh();
     planItems.refresh();
   };
-  const myPlanEntry=user&&personalEnabled&&personal.ready?{count:personal.items.length,proposals:proposals.length,onOpen:()=>setPlanOpen(true)}:undefined;
+  const myPlanEntry=user&&personalEnabled&&personal.ready?{count:personal.items.length,proposals:proposals.length,onOpen:()=>go('settings','zmiany')}:undefined;
 
   return (
     <div className={`app-shell ${chatOpen?"is-chatting":""}`}>
@@ -545,7 +543,7 @@ export default function App() {
           <button onClick={personal.refresh} className="underline">Spróbuj ponownie</button>
         </p>}
         {/* "Mój plan" lives in the settings; here only while an agent's changes wait for approval. */}
-        {personal.ready&&proposals.length>0&&<button type="button" className="plan-panel-trigger" aria-haspopup="dialog" onClick={()=>setPlanOpen(true)}>
+        {personal.ready&&proposals.length>0&&<button type="button" className="plan-panel-trigger" onClick={()=>go('settings','zmiany')}>
           Mój plan{personal.items.length>0&&<span className="plan-panel-count">{personal.items.length}</span>}
           {proposals.length>0&&<span className="plan-panel-count plan-panel-count-attention">{proposals.length} do zatwierdzenia</span>}
         </button>}
@@ -628,15 +626,22 @@ export default function App() {
           setChatPrompt(`Znajdź mi odrobienie: ${makeup.ev.title} (${makeup.ev.type||'zajęcia'}), opuszczone ${makeup.date.toLocaleDateString('pl-PL')} o ${makeup.ev.start}.`);
           setChatOpen(true);
         }:undefined}/>}
-      {shownPage==='terms'&&<TermsPage items={items} hidden={hiddenItems} today={today} available={termsOn}
+      {/* Panel starosty and "Moje zmiany w planie" are subpages now (Terminy › starosta, Ustawienia › zmiany). */}
+      {shownPage==='terms'&&sub==='starosta'&&itemActions&&planItems.roles.length>0?<StarostaPanel asPage roles={planItems.roles}
+        items={planItems.items} scheduleId={schedule.currentSchedule} timetableOptions={schedule.timetableOptions} groupsFor={groupsFor}
+        onChanged={planItems.refresh} onClose={()=>go('terms')} onOpenItem={item=>setOpenItemId(item.id)}/>
+      :shownPage==='terms'&&<TermsPage items={items} hidden={hiddenItems} today={today} available={termsOn}
         onOpen={item=>setOpenItemId(item.id)} onState={onItemState} onShow={onItemState&&(id=>onItemState(id,{hidden:false}))}
         onAdd={itemActions?newDraft:undefined} error={planItems.error} onRetry={planItems.refresh}
-        starosta={itemActions&&planItems.roles.length>0?{count:reviewCount,onOpen:()=>setStarostaOpen(true)}:undefined}/>}
+        starosta={itemActions&&planItems.roles.length>0?{count:reviewCount,onOpen:()=>go('terms','starosta')}:undefined}/>}
       {shownPage==='absences'&&<AbsencesPage summary={absenceSummary} ready={absences.ready} error={absences.error} onRetry={absences.refresh}
         signedIn={Boolean(user)} onSaveLimit={absences.setLimit}
         canSuggest={(faculty,groupName)=>canWriteGroup(planItems.roles,faculty,groupName)}
         onUnmark={mark=>absences.mark(mark.event_id,null)}/>}
-      {shownPage==='settings'&&<Suspense fallback={<PageSkeleton label="Wczytywanie ustawień…"/>}><SettingsPage
+      {shownPage==='settings'&&sub==='zmiany'&&planActions?<MyPlanPanel asPage items={personal.items} proposals={proposals}
+        today={todayIso} onClose={()=>go('settings')} onApply={applyChange} onRemoveAdded={removeAddedEvent}
+        onConfirmProposal={confirmProposal} onDismissProposal={personal.rejectProposal} onShow={item=>setShownItem(item)}/>
+      :shownPage==='settings'&&<Suspense fallback={<PageSkeleton label="Wczytywanie ustawień…"/>}><SettingsPage
         sub={sub}
         onSub={next=>go('settings',next)}
         onRefresh={refreshAll}
@@ -745,17 +750,10 @@ export default function App() {
       <SearchSheet open={searchOpen} onClose={()=>setSearchOpen(false)} browse={browse}
         onBrowse={next=>{setBrowse(next);go('plan');}} directory={browseData.directory} directoryError={browseData.directoryError}
         currentPlan={schedule.currentSchedule}/>
-      {planOpen&&planActions&&<MyPlanPanel items={personal.items} proposals={proposals} today={todayIso} onClose={()=>setPlanOpen(false)}
-        onApply={applyChange} onRemoveAdded={removeAddedEvent} onConfirmProposal={confirmProposal}
-        onDismissProposal={personal.rejectProposal}
-        onShow={item=>{setPlanOpen(false);setShownItem(item);}}/>}
       {shownEvent&&planActions&&<EventDetailsDialog ev={shownEvent} subjects={subjects} date={parseDate((shownItem.current||shownItem.original).date)}
         onClose={()=>setShownItem(null)} planActions={planActions}/>}
       {openItem&&<PlanItemDialog key={openItem.id} item={openItem} onClose={()=>setOpenItemId(null)} onState={onItemState} actions={itemActions}/>}
       {draft&&itemActions&&<PlanItemDialog draft={draft} onClose={()=>setDraft(null)} actions={itemActions}/>}
-      {starostaOpen&&itemActions&&<StarostaPanel roles={planItems.roles} items={planItems.items} scheduleId={schedule.currentSchedule}
-        timetableOptions={schedule.timetableOptions} groupsFor={groupsFor} onChanged={planItems.refresh} onClose={()=>setStarostaOpen(false)}
-        onOpenItem={item=>{setStarostaOpen(false);setOpenItemId(item.id);}}/>}
       <UndoToast toast={toast} onDismiss={dismissToast}/>
     </div>
   );

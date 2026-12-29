@@ -4,7 +4,6 @@ import SubjectColors from './SubjectColors';
 test('each subject gets one colour from the palette or goes back to Auto', () => {
   const onChoose = jest.fn();
   render(<SubjectColors names={['Fizyka', 'Matematyka']} chosen={{ Fizyka: 'green' }} onChoose={onChoose}/>);
-  expect(screen.getByText('Kolory przedmiotów (ustawione: 1)')).toBeInTheDocument();
   const physics = screen.getByRole('radiogroup', { name: 'Kolor: Fizyka' });
   expect(physics.querySelectorAll('[role="radio"]')).toHaveLength(11);
   expect(screen.getAllByRole('radio', { name: 'Zielony' })[0]).toHaveAttribute('aria-checked', 'true');

@@ -196,9 +196,6 @@ button.plan-header-subtitle:hover { color: #fff; }
 .search-free { display: grid; gap: 12px; padding: 8px 0 4px; font-size: 14px; color: #d4d4d4; }
 
 /* Assistant dock: hidden until opened, above the tab bar. */
-.chat-dock { z-index: 60; transition: opacity 200ms ease, transform 260ms cubic-bezier(.22, .8, .24, 1); }
-.chat-dock:not(.is-open) { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); }
-@media (min-width: 1024px) { .chat-dock { left: calc(50% + 110px); } }
 /* On phones the open assistant takes the bottom of the screen in place of the tab bar. */
 @media (max-width: 1023px) { .app-shell.is-chatting .app-nav, .app-shell.is-chatting .plan-date-bar { visibility: hidden; } }
 /* Looking at another plan (a room, an instructor, a subject, free rooms): a blue banner with the way back. */
@@ -279,3 +276,41 @@ dialog.sheet[open]::backdrop, dialog.event-details-dialog[open]::backdrop { anim
    overflow zoom the whole page out for a moment, which made the bottom bars jump. */
 html, body { overflow-x: clip; }
 .app-main { overflow-x: clip; }
+
+/* Settings: on/off rows with a switch (Widok planu). */
+.settings-switch { cursor: pointer; }
+.settings-switch input[type="checkbox"] {
+  appearance: none; flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px; background: #3f3f46;
+  transition: background 160ms ease; cursor: pointer;
+}
+.settings-switch input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #f5f5f5;
+  transition: transform 160ms cubic-bezier(.22, .8, .24, 1);
+}
+.settings-switch input[type="checkbox"]:checked { background: var(--shell-accent); }
+.settings-switch input[type="checkbox"]:checked::after { transform: translateX(18px); background: #0a0a0a; }
+.settings-switch input[type="checkbox"]:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .settings-switch input[type="checkbox"], .settings-switch input[type="checkbox"]::after { transition: none; } }
+
+/* Settings: subject colours and notes as a list, one subject per row. */
+.settings-subpage .subject-colors ul { margin: 0; gap: 0; }
+.settings-subpage .subject-colors li { padding: 12px 0; border-bottom: 1px solid var(--shell-line); }
+.settings-subpage .subject-colors li:first-child { padding-top: 2px; }
+.settings-subpage .subject-colors li:last-child { border-bottom: 0; padding-bottom: 2px; }
+.settings-subpage .subject-colors-name { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.settings-subpage .subject-colors-swatches { gap: 6px; }
+.settings-subpage .subject-colors-swatches button, .settings-subpage .subject-colors-custom { width: 26px; height: 26px; }
+.settings-subpage .subject-colors-swatches .subject-colors-auto { height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; }
+.settings-subpage .subject-colors-swatches .subject-colors-auto[aria-checked="true"] { color: #0a0a0a; background: #f5f5f5; }
+
+/* Former side panels shown as pages (Moje zmiany w planie, Panel starosty). */
+.plan-panel-page .plan-panel-content { display: flex; flex-direction: column; gap: 12px; padding: 0; max-height: none; overflow: visible; }
+.plan-panel-page .page-header h1 { font-size: 22px; font-weight: 800; }
+.page-eyebrow { font-size: 12px; color: #a3a3a3; }
+.plan-panel-page .plan-panel-section { padding: 14px 16px; border-radius: 16px; background: var(--shell-surface); border: 1px solid var(--shell-line); }
+.plan-panel-page .page-header > div { flex: 1; min-width: 0; }
+.settings-switch .settings-row-text small, a.settings-row .settings-row-text small { white-space: normal; }
+a.settings-row { text-decoration: none; }
+.settings-subpage .subject-colors-swatches { display: grid; grid-template-columns: auto repeat(11, minmax(0, 1fr)); gap: 5px; }
+.settings-subpage .subject-colors-swatches button, .settings-subpage .subject-colors-custom { width: 100%; max-width: 28px; height: auto; aspect-ratio: 1; }
+.settings-subpage .subject-colors-swatches button.subject-colors-auto { width: auto; max-width: none; aspect-ratio: auto; height: 100%; min-height: 24px; padding: 0 9px; }

@@ -1,11 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { Book, CalendarOff, CalendarRange, ChevronLeft, ChevronRight, Download, History, LayoutGrid, ListChecks, NotebookPen,
-  Palette, Plug, RotateCw, Users, Check, Bell, NotebookText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, LayoutGrid, ListChecks, NotebookPen,
+  Palette, Plug, RotateCw, Users, Check, Bell, NotebookText, AlarmClock, KeyRound, HelpCircle } from "lucide-react";
 import { selectExportEvents } from "../schedule/export/selectExportEvents";
 import GroupFiltersPanel from "../schedule/components/GroupFiltersPanel";
 import GroupSetManager from "../schedule/components/GroupSetManager";
 import { exportICS } from "../schedule/export/exportICS";
-import { FilterToggle } from "./FilterToggle";
 import ExternalGroupSelections from "../schedule/components/ExternalGroupSelections";
 import GoogleSignInButton from "../auth/GoogleSignInButton";
 import AiSettings from "./AiSettings";
@@ -30,6 +29,14 @@ function Row({ icon: Icon, title, detail, onClick, badge, alert, children }) {
     {alert && <span className="settings-tab-alert" aria-label={alert} title={alert} />}
     {children ?? <ChevronRight size={16} aria-hidden="true" />}
   </button>;
+}
+
+// One on/off setting as a row with a switch.
+function Switch({ title, detail, checked, onChange }) {
+  return <label className="settings-row settings-switch">
+    <span className="settings-row-text"><strong>{title}</strong>{detail && <small>{detail}</small>}</span>
+    <input type="checkbox" role="switch" checked={checked} onChange={onChange} />
+  </label>;
 }
 
 // Settings as a list of groups; each group opens as its own subpage (kept in the address, so "back" works).
@@ -105,17 +112,15 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
           onUpdateExternalSelection={onUpdateExternalSelection} onRemoveExternalSelection={onRemoveExternalSelection} />
       </section>
     </> },
-    widok: { title: "Widok planu", body: <section className="settings-card space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <FilterToggle pressed={hideLectures} onToggle={onToggleHideLectures} label="Ukryj wykłady" icon={<Book className="w-4 h-4" />} />
-        <FilterToggle pressed={!showAll} onToggle={onToggleShowAll} label="Pokaż tylko wybrane grupy" icon={<CalendarOff className="w-4 h-4" />} />
-        {onToggleAlwaysShowWeekend && <FilterToggle pressed={Boolean(alwaysShowWeekend)} onToggle={onToggleAlwaysShowWeekend}
-          label="Zawsze pokazuj weekend" icon={<CalendarRange className="w-4 h-4" />} />}
-        {onToggleDimPast && <FilterToggle pressed={Boolean(dimPast)} onToggle={onToggleDimPast}
-          label="Przygaszaj to, co już minęło" icon={<History className="w-4 h-4" />} />}
-      </div>
-      <p className="settings-hint">Sobota i niedziela pojawiają się w tygodniach, w których coś się w nie dzieje{alwaysShowWeekend ? "; teraz zawsze" : ""}.{dimPast ? " Zakończone zajęcia są przygaszone." : ""}</p>
-    </section> },
+    widok: { title: "Widok planu", body: <div className="settings-list">
+      <Switch title="Ukryj wykłady" detail="Na planie zostają ćwiczenia, laboratoria i projekty" checked={Boolean(hideLectures)} onChange={onToggleHideLectures} />
+      <Switch title="Pokaż tylko moje grupy" detail="Wyłączone: cały plan kierunku, ze wszystkimi grupami" checked={!showAll} onChange={onToggleShowAll} />
+      {onToggleAlwaysShowWeekend && <Switch title="Zawsze pokazuj weekend"
+        detail="Inaczej sobota i niedziela pojawiają się tylko w tygodniach, w których coś się w nie dzieje"
+        checked={Boolean(alwaysShowWeekend)} onChange={onToggleAlwaysShowWeekend} />}
+      {onToggleDimPast && <Switch title="Przygaszaj minione zajęcia" detail="Zakończone zajęcia są bledsze"
+        checked={Boolean(dimPast)} onChange={onToggleDimPast} />}
+    </div> },
     kolory: subjectColors && { title: "Kolory przedmiotów", body: <section className="settings-card"><SubjectColors {...subjectColors} /></section> },
     notatki: subjectNotes && { title: "Notatki przedmiotów", body: <section className="settings-card"><SubjectNotes {...subjectNotes} /></section> },
     terminy: entryFilter && { title: "Kolokwia i terminy", body: <>
@@ -132,20 +137,22 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
       </section>}
     </> },
     powiadomienia: notifications && { title: "Powiadomienia", body: <NotificationSettings {...notifications}
-      remindersHint={entryReminders ? `Godziny przypomnień ustawisz w „${aiAvailable ? "Integracje" : "Kolokwia i terminy"}” → Przypomnienia.` : ""} /> },
-    integracje: aiAvailable && { title: "Integracje", body: <div className="integration-cards">
+      remindersHint={entryReminders ? `Godziny przypomnień ustawisz w „${aiAvailable ? "Przypomnienia" : "Kolokwia i terminy"}”.` : ""} /> },
+    // Integrations, each on its own page (no folding cards).
+    asystent: aiAvailable && { title: "Asystent AI i kalendarz", body: <div className="integration-cards">
       {process.env.REACT_APP_PERSONAL_SCHEDULE === "true"
         ? <AiSettings calendar={calendar} onStatus={onIntegrationStatus} />
         : calendar && <IntegrationCard title="Kalendarz w Odysseusie"><CalendarSyncSettings {...calendar} /></IntegrationCard>}
-      {entryReminders && <IntegrationCard title="Przypomnienia" status={{ tone: "idle",
-        text: remindedKinds ? `Ustawione dla ${remindedKinds} z ${Object.keys(KINDS).length} rodzajów` : "Bez przypomnień" }}>
-        <p className="text-xs text-neutral-400">Trafiają do kalendarza w Odysseusie i do eksportu ICS.</p>
-        <ReminderSettings {...entryReminders} />
-      </IntegrationCard>}
-      {onRedeemInvite && <IntegrationCard title="Rola starosty" status={{ tone: "idle", text: "Masz kod zaproszenia?" }}>
-        <RedeemInvite onRedeem={onRedeemInvite} />
-      </IntegrationCard>}
     </div> },
+    przypomnienia: aiAvailable && entryReminders && { title: "Przypomnienia", body: <section className="settings-card space-y-2">
+      <p className="settings-hint">Trafiają do kalendarza w Odysseusie i do eksportu ICS.</p>
+      <ReminderSettings {...entryReminders} />
+    </section> },
+    starosta: aiAvailable && onRedeemInvite && { title: "Rola starosty", body: <section className="settings-card space-y-2">
+      <p className="settings-hint">Masz kod zaproszenia od starosty albo administratora? Wpisz go tutaj.</p>
+      <RedeemInvite onRedeem={onRedeemInvite} />
+    </section> },
+    pomoc: { title: "Pomoc i FAQ", body: <FAQ /> },
     eksport: { title: "Eksport", body: <section className="settings-card space-y-2">
       <button type="button" onClick={handleExportICS} disabled={!personalReady} className="button-primary w-full">Eksportuj ICS</button>
       <p className="settings-hint">Plik do kalendarza Google, Apple lub Outlook, z kolokwiami i terminami.</p>
@@ -154,7 +161,7 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
       {onExportPng && <p className="settings-hint">Obrazek z planem, który widzisz teraz (tydzień albo dzień).</p>}
     </section> },
   };
-  const page = sub && SUBPAGES[sub];
+  const page = sub && (SUBPAGES[sub] || (sub === "integracje" && SUBPAGES.asystent)); // old address of the integrations
 
   if (page) return (
     <div className="page settings-page">
@@ -189,19 +196,27 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
           detail={subjectNotes.assistant?.use ? "Asystent czyta Twoje notatki" : "Folder w Odysseusie albo link"} onClick={() => onSub("notatki")} />}
       </div>
 
-      {(SUBPAGES.terminy || SUBPAGES.integracje || SUBPAGES.powiadomienia) && <h2 className={SECTION_TITLE}>Terminy i integracje</h2>}
-      {(SUBPAGES.terminy || SUBPAGES.integracje || SUBPAGES.powiadomienia) && <div className="settings-list">
+      {(SUBPAGES.terminy || SUBPAGES.powiadomienia || SUBPAGES.przypomnienia) && <h2 className={SECTION_TITLE}>Terminy</h2>}
+      {(SUBPAGES.terminy || SUBPAGES.powiadomienia || SUBPAGES.przypomnienia) && <div className="settings-list">
         {SUBPAGES.terminy && <Row icon={ListChecks} title="Kolokwia i terminy" detail="Co widać w planie, przypomnienia" onClick={() => onSub("terminy")} />}
         {SUBPAGES.powiadomienia && <Row icon={Bell} title="Powiadomienia na telefon"
           detail={notifications.on ? "Włączone na tym urządzeniu" : "Przypomnienia o kolokwiach, zmiany od starosty"} onClick={() => onSub("powiadomienia")} />}
-        {SUBPAGES.integracje && <Row icon={Plug} title="Integracje" detail="Asystent AI, kalendarz, przypomnienia, rola starosty"
-          alert={integrationTone === "error" ? "Połączenie z Odysseusem nie działa" : undefined} onClick={() => onSub("integracje")} />}
+        {SUBPAGES.przypomnienia && <Row icon={AlarmClock} title="Przypomnienia"
+          detail={remindedKinds ? `Ustawione dla ${remindedKinds} z ${Object.keys(KINDS).length} rodzajów` : "Bez przypomnień"} onClick={() => onSub("przypomnienia")} />}
+      </div>}
+
+      {SUBPAGES.asystent && <h2 className={SECTION_TITLE}>Integracje</h2>}
+      {SUBPAGES.asystent && <div className="settings-list">
+        <Row icon={Plug} title="Asystent AI i kalendarz" detail="Odysseus albo OpenAI z własnym kluczem"
+          alert={integrationTone === "error" ? "Połączenie z Odysseusem nie działa" : undefined} onClick={() => onSub("asystent")} />
+        {SUBPAGES.starosta && <Row icon={KeyRound} title="Rola starosty" detail="Masz kod zaproszenia?" onClick={() => onSub("starosta")} />}
       </div>}
       {/* The AI card reports a broken connection; kept mounted out of sight so that the row can show it. */}
       {aiAvailable && process.env.REACT_APP_PERSONAL_SCHEDULE === "true" && <div hidden><AiSettings calendar={calendar} onStatus={onIntegrationStatus} /></div>}
 
       <h2 className={SECTION_TITLE}>Inne</h2>
       <div className="settings-list">
+        <Row icon={HelpCircle} title="Pomoc i FAQ" detail="Odpowiedzi na częste pytania" onClick={() => onSub("pomoc")} />
         <Row icon={Download} title="Eksport" detail="ICS do kalendarza, PNG z planem" onClick={() => onSub("eksport")} />
         <Row icon={RotateCw} title={busy ? "Odświeżanie planu…" : "Odśwież plan"} detail="Pobierz najnowszą wersję z uczelni"
           onClick={refresh}>
@@ -212,7 +227,6 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
         {refreshNotice && <span className={refreshNotice.kind === "error" ? "is-error" : ""}>
           {refreshNotice.kind === "success" && <Check size={14} aria-hidden="true" />}{refreshNotice.text}</span>}
       </p>
-      <FAQ />
     </div>
   );
 }

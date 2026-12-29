@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Copy, Undo2, X } from 'lucide-react';
+import { ChevronLeft, Copy, Undo2, X } from 'lucide-react';
 import { KindChip } from './PlanItemSummary';
 import { describeItemTime, reviewNotice } from './planItemLogic';
 import { describeChange, groupsOf, historyFaculties, historyUndo, inviteChoices, inviteMessage, reviewItems, roleLabel, ROLE_NAMES } from './planRoles';
@@ -28,15 +28,16 @@ function Copyable({ text, label }) {
 
 // Roles, invites, entries waiting for review and the history of changes, for admins and starostas.
 // request is the plan-items API (replaceable in tests); onChanged reloads the plan's entries.
-export default function StarostaPanel({ roles, items, scheduleId, timetableOptions, groupsFor, onOpenItem, onChanged, onClose,
+export default function StarostaPanel({ asPage = false, roles, items, scheduleId, timetableOptions, groupsFor, onOpenItem, onChanged, onClose,
   request = planItemsRequest }) {
   const dialog = useRef(null);
   const id = useId();
   useEffect(() => {
+    if (asPage) return undefined;
     const node = dialog.current, previous = document.activeElement;
     if (typeof node.showModal === 'function') node.showModal(); else node.setAttribute('open', '');
     return () => { if (typeof node.close === 'function') node.close(); if (previous?.isConnected) previous.focus(); };
-  }, []);
+  }, [asPage]);
   const action = useAction();
   const [managed, setManaged] = useState(null), [own, setOwn] = useState(roles);
   const loadRoles = useCallback(() => request('roles').then(data => { setManaged(data.managed); setOwn(data.roles); },
@@ -91,10 +92,12 @@ export default function StarostaPanel({ roles, items, scheduleId, timetableOptio
   const roleRows = [...own.map(role => ({ ...managedList.find(other => other.id === role.id), ...role, mine: true })),
     ...managedList.filter(role => !ownRoleIds.has(role.id))];
 
-  return <dialog ref={dialog} className="plan-panel starosta-panel" aria-labelledby={`${id}-title`} aria-modal="true"
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+  const body = <>
     <section className="plan-panel-content">
+      {asPage ? <header className="page-header">
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Wróć do terminów"><ChevronLeft size={20} aria-hidden="true"/></button>
+        <div><p className="page-eyebrow">{own.map(roleLabel).join(' · ')}</p><h1 id={`${id}-title`}>Panel starosty</h1></div>
+      </header> : <>
       <header className="event-details-header">
         <div>
           <p className="event-details-eyebrow">{own.map(roleLabel).join(' · ')}</p>
@@ -102,6 +105,7 @@ export default function StarostaPanel({ roles, items, scheduleId, timetableOptio
         </div>
         <button type="button" className="event-details-close" aria-label="Zamknij panel starosty" onClick={onClose}><X size={20}/></button>
       </header>
+      </>}
 
       <section className="plan-panel-section" aria-labelledby={`${id}-review`}>
         <h3 id={`${id}-review`}>Do sprawdzenia ({reviews.length})</h3>
@@ -188,5 +192,9 @@ export default function StarostaPanel({ roles, items, scheduleId, timetableOptio
           })}</ul>}
       </section>}
     </section>
-  </dialog>;
+  </>;
+  return asPage ? <div className="page plan-panel-page">{body}</div>
+    : <dialog ref={dialog} className="plan-panel starosta-panel" aria-labelledby={`${id}-title`} aria-modal="true"
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>{body}</dialog>;
 }

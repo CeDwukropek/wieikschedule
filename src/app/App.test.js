@@ -40,7 +40,7 @@ test("sections have their own pages: plan, settings with subpages, and the assis
   expect(window.location.pathname).toBe("/");
   fireEvent.click(screen.getAllByRole("button", { name: "Otwórz AI chat" })[0]);
   expect(await screen.findByRole("textbox", { name: "Wiadomość do AI" })).toHaveFocus();
-  fireEvent.click(screen.getByRole("button", { name: "Zamknij asystenta" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Zamknij asystenta" }));
 });
 
 test("free rooms open from search, replace the grid and the way back is always shown", () => {

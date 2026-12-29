@@ -45,7 +45,7 @@ describe("settings are a list of groups, each on its own subpage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Wróć do ustawień" }));
     expect(onSub).toHaveBeenLastCalledWith("");
     rerender(<SettingsPage {...props} sub="integracje" />);
-    expect(screen.getByRole("heading", { name: "Asystent AI" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Asystent AI i kalendarz" })).toBeVisible();
   });
 
   test("\"Mój plan\" opens from the list with the number of changes", () => {
@@ -63,7 +63,7 @@ describe("settings are a list of groups, each on its own subpage", () => {
     process.env.REACT_APP_PERSONAL_SCHEDULE = "false";
     const onRefresh = jest.fn().mockRejectedValue(new Error("Brak sieci"));
     render(<SettingsPage filterState={filters} onRefresh={onRefresh} scheduleState={{ currentSchedule: "EiAs3", timetableOptions: [] }} />);
-    expect(screen.queryByRole("button", { name: /Integracje/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Asystent AI/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Odśwież plan/ }));
     fireEvent.click(screen.getByRole("button", { name: /Odśwież plan/ }));
     expect(onRefresh).toHaveBeenCalledTimes(1);

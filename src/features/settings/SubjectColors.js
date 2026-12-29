@@ -3,8 +3,7 @@ import { SUBJECT_PALETTE, isCustomColor } from "../schedule/logic/subjectColors"
 // One colour per subject, chosen from the palette or the browser's own colour picker; "Auto" brings back the default.
 export default function SubjectColors({ names, chosen = {}, onChoose }) {
   if (!names.length) return <p className="text-xs text-neutral-400">Wybierz plan, aby ustawić kolory przedmiotów.</p>;
-  return <details className="subject-colors">
-    <summary>Kolory przedmiotów{Object.keys(chosen).length ? ` (ustawione: ${names.filter(name => chosen[name]).length})` : ""}</summary>
+  return <div className="subject-colors">
     <ul>
       {names.map(name => <li key={name}>
         <span className="subject-colors-name">{name}</span>
@@ -21,5 +20,5 @@ export default function SubjectColors({ names, chosen = {}, onChoose }) {
         </div>
       </li>)}
     </ul>
-  </details>;
+  </div>;
 }

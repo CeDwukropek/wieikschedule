@@ -1,13 +1,12 @@
 import "./IntegrationCard.css";
 
-// One integration as a card that opens on its header; the header says how it stands. Cards share a name,
-// so opening one closes the others (an exclusive <details> accordion).
+// One integration as a card: its title, how it stands, and its settings, always shown (no folding).
 export default function IntegrationCard({ title, status, children }) {
-  return <details className="integration-card" name="integrations">
-    <summary>
-      <span className="integration-card-title">{title}</span>
+  return <section className="integration-card">
+    <header className="integration-card-head">
+      <h3 className="integration-card-title">{title}</h3>
       {status && <span className="integration-card-status" data-tone={status.tone}>{status.text}</span>}
-    </summary>
+    </header>
     <div className="integration-card-body">{children}</div>
-  </details>;
+  </section>;
 }
