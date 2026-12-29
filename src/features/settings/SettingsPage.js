@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Book, CalendarOff, CalendarRange, ChevronLeft, ChevronRight, Download, History, LayoutGrid, ListChecks, NotebookPen,
-  Palette, Plug, RotateCw, Users, Check, Bell } from "lucide-react";
+  Palette, Plug, RotateCw, Users, Check, Bell, NotebookText } from "lucide-react";
 import { selectExportEvents } from "../schedule/export/selectExportEvents";
 import GroupFiltersPanel from "../schedule/components/GroupFiltersPanel";
 import GroupSetManager from "../schedule/components/GroupSetManager";
@@ -15,6 +15,7 @@ import RedeemInvite from "../plan-items/RedeemInvite";
 import ReminderSettings from "../plan-items/ReminderSettings";
 import NotificationSettings from "../notifications/NotificationSettings";
 import SubjectColors from "./SubjectColors";
+import SubjectNotes from "./SubjectNotes";
 import IntegrationCard from "./IntegrationCard";
 import FAQ from "../../app/FAQ";
 import { KINDS } from "../plan-items/planItemLogic";
@@ -50,7 +51,7 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
   } = groupSetState || {};
   const {
     hideLectures, onToggleHideLectures, showAll, onToggleShowAll, alwaysShowWeekend, onToggleAlwaysShowWeekend, dimPast,
-    onToggleDimPast, subjectColors, entryFilter, onRedeemInvite, entryReminders, myPlan, notifications,
+    onToggleDimPast, subjectColors, subjectNotes, entryFilter, onRedeemInvite, entryReminders, myPlan, notifications,
   } = viewState || {};
   const { schedule, studentGroups, groupConfigs, onGroupChange } = filterState || {};
   const { addedEvents = [], personalReady = true, planItems = [], reminders = null, onExportPng } = exportState || {};
@@ -116,6 +117,7 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
       <p className="settings-hint">Sobota i niedziela pojawiają się w tygodniach, w których coś się w nie dzieje{alwaysShowWeekend ? "; teraz zawsze" : ""}.{dimPast ? " Zakończone zajęcia są przygaszone." : ""}</p>
     </section> },
     kolory: subjectColors && { title: "Kolory przedmiotów", body: <section className="settings-card"><SubjectColors {...subjectColors} /></section> },
+    notatki: subjectNotes && { title: "Notatki przedmiotów", body: <section className="settings-card"><SubjectNotes {...subjectNotes} /></section> },
     terminy: entryFilter && { title: "Kolokwia i terminy", body: <>
       <section className="settings-card space-y-2">
         <h3 className={SECTION_TITLE}>Co widać w planie</h3>
@@ -183,6 +185,8 @@ export default function SettingsPage({ sub = "", onSub, scheduleState, groupSetS
         <Row icon={Users} title="Plan i grupy" detail={groupsLabel || "Wybierz plan i swoje grupy"} onClick={() => onSub("plan")} />
         <Row icon={LayoutGrid} title="Widok planu" detail="Wykłady, grupy, weekend, minione zajęcia" onClick={() => onSub("widok")} />
         {SUBPAGES.kolory && <Row icon={Palette} title="Kolory przedmiotów" onClick={() => onSub("kolory")} />}
+        {SUBPAGES.notatki && <Row icon={NotebookText} title="Notatki przedmiotów"
+          detail={subjectNotes.assistant?.use ? "Asystent czyta Twoje notatki" : "Folder w Odysseusie albo link"} onClick={() => onSub("notatki")} />}
       </div>
 
       {(SUBPAGES.terminy || SUBPAGES.integracje || SUBPAGES.powiadomienia) && <h2 className={SECTION_TITLE}>Terminy i integracje</h2>}

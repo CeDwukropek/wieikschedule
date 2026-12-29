@@ -3,7 +3,7 @@ import {auth} from '../../lib/firebaseClient';
 import {nativeUrl,nativeCapabilities,localToken} from './localOdysseus';
 import {guessIntent} from './guessIntent';
 // intent "auto": the agent works out from the message what the person wants.
-export async function sendScheduleAgentMessage({message,scheduleName,sessionId,selectedGroups={},externalSelections=[],intent:wanted='auto',history=[],signal}) {
+export async function sendScheduleAgentMessage({message,scheduleName,sessionId,selectedGroups={},externalSelections=[],notes=null,intent:wanted='auto',history=[],signal}) {
   const {settings}=await personalRequest('ai-settings');
   const body={message,faculty:scheduleName,session_id:sessionId,history:history.slice(-16)};
   if(settings.provider==='n8n')return personalRequest('chat',body);
@@ -24,7 +24,10 @@ export async function sendScheduleAgentMessage({message,scheduleName,sessionId,s
     ...(externalSelections.length?{external:externalSelections.map(item=>({...item,subject:item.subject||''}))}:{})}});
   if(auth?.currentUser?.uid!==uid)throw new Error('Konto zmieniło się. Spróbuj ponownie.');
   const odyToken=localToken(uid);
-  const response=await fetch(nativeUrl(settings.local_endpoint,'api/schedule/chat'),{method:'POST',signal,redirect:'error',credentials:'include',headers:{'Content-Type':'application/json','X-Schedule-Context':token,...(odyToken?{Authorization:`Bearer ${odyToken}`}:{})},body:JSON.stringify({...body,groups:selectedGroups,intent,endpoint_id:settings.local_endpoint_id||'',model:settings.local_model,use_memory:settings.local_memory||false})});
+  // Notes are read by the person's own Odysseus, inside the folder its owner allowed. An Odysseus without notes
+  // support rejects unknown fields, so they are sent only when it says it can read notes.
+  const notesFields=notes&&capabilities.notes===true?{use_notes:true,notes_cloud:Boolean(notes.cloud),notes:notes.links||[]}:{};
+  const response=await fetch(nativeUrl(settings.local_endpoint,'api/schedule/chat'),{method:'POST',signal,redirect:'error',credentials:'include',headers:{'Content-Type':'application/json','X-Schedule-Context':token,...(odyToken?{Authorization:`Bearer ${odyToken}`}:{})},body:JSON.stringify({...body,groups:selectedGroups,intent,endpoint_id:settings.local_endpoint_id||'',model:settings.local_model,use_memory:settings.local_memory||false,...notesFields})});
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.message||data.detail||'Agent nie odpowiedział.');
   return data;

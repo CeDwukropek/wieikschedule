@@ -1,5 +1,11 @@
 # Notatki Sem3, wymagania zaliczenia i terminy — propozycja PoC
 
+**Zmiana z 29.12.2026 (pierwsza wersja wdrożona):** notatki zostają u właściciela. Aplikacja zapisuje
+w ustawieniach konta tylko `subjectNotes` (przedmiot → folder w Odysseusie albo link) i `notesAssistant`
+(`use`, `cloud`). Własny Odysseus czyta je narzędziami `notes.search`/`notes.read` (tylko odczyt, `.md`,
+w katalogu z `SCHEDULE_NOTES_ROOTS`), zob. `integrations/schedule-agent/README.md` w Odysseusie.
+Fragmenty o zapisie zadań, n8n i indeksie poniżej pozostają planem na później.
+
 Zbiorczy stan projektu, brakujące funkcje i kolejność prac:
 [Audyt i plan — 18.10.2026](ROADMAP_2026-10-18.md).
 
