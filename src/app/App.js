@@ -611,7 +611,7 @@ export default function App() {
       )}
       </div>
       </>}
-      {phone&&shownPage==='plan'&&browse.mode!=='free'&&!makeup&&<PlanDateBar viewMode={view.viewMode}
+      {phone&&shownPage==='plan'&&browse.mode!=='free'&&!makeup&&<PlanDateBar viewMode={view.viewMode} onViewMode={view.setViewMode}
         weekNavigation={navigation.weekNavigation} dayNavigation={navigation.dayNavigation}/>}
       {makeup&&shownPage==='plan'&&!browsing&&<MakeupPanel missed={makeup.ev} date={makeup.date} slots={slots} selected={makeupPick}
         viewedWeekStart={navigation.viewedWeekStart}
